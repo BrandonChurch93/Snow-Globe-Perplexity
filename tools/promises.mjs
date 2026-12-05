@@ -1,7 +1,7 @@
 // What the page promises a visitor, checked in a real browser on the built page: one row a promise.
 //   npm run promises                    every row, on dist/ (npm run build first)
-//   npm run promises -- --only M1       the rows of one item (M1 to M7 and M9; more than one with commas)
-//   npm run promises -- --row M4.2,M4.6 single rows of an item, where the item takes them (M3, M4, M5, M9)
+//   npm run promises -- --only M1       the rows of one item (M1 to M9; more than one with commas)
+//   npm run promises -- --row M4.2,M4.6 single rows of an item, where the item takes them (M3, M4, M5, M8, M9)
 //   npm run promises -- --dist DIR      another built folder
 // Every row says what was expected and what was seen. The table is printed and written to out/work/promises/table.txt,
 // what was read for it to out/work/promises/rows.json. The tool ends with 1 if a row is not as expected.
@@ -727,6 +727,243 @@ async function m9(browser, url) {
     { letGo: true, again: true },
     (r) => inWords(r) && r.docs === 3 && r.note.letGo.length === 2 && r.note.words[2] !== undefined && r.note.waited !== null && r.note.waited >= AFTER && quiet(r),
   )
+}
+
+/**
+ * M8. A browser that knows no module scripts (Order 693, M8). The built page carries one script with the attribute
+ * `nomodule` behind its first script; a browser that knows module scripts passes it over. So that this browser runs
+ * it, the tool answers for the page's document with the document itself, changed: the attribute is taken off, and the
+ * line of the page's module script is taken out, which such a browser never asks for. Where a row says so, the first
+ * script is made to fail at its first line, the module script's line is kept (a browser that knows module scripts and
+ * not the attribute runs both), or the page's own sheet is given without the one word for the four sides, which such
+ * a browser may not know. All else is the page's own. This is a current browser made to run that script, and not a
+ * browser without module scripts: what such a one shows stays unknown here.
+ *
+ * Every row reads the page when the words stand and again AFTER ms later, and holds the two readings against each
+ * other. The words are read from src/copy.ts; no line of the loader is read here.
+ */
+async function m8(browser, url) {
+  const copyText = fs.readFileSync(rel('src', 'copy.ts'), 'utf8')
+  // One line of that file, a name and one piece of text in single quotes, as the build takes it (src/ui/old.ts, `said`).
+  const wordsNamed = (key) => {
+    const found = new RegExp(`^ {2}${key}: '((?:[^'\\\\\\n]|\\\\.)*)',$`, 'm').exec(copyText)?.[1]
+    return found ? JSON.parse(`"${found.replace(/\\'/g, "'").replace(/"/g, '\\"')}"`) : ''
+  }
+  const WORDS = wordsNamed('cannot')
+  const html = fs.readFileSync(path.join(dist, 'index.html'), 'utf8')
+  const main = /<script type="module"[^>]*\ssrc="[^"]*?(assets\/[^"]+)"/.exec(html)?.[1].split('/').pop() ?? null
+  const MODULE = /[ \t]*<script type="module"[^>]*><\/script>\n/g
+  const OLD = '<script nomodule>'
+  const FIRST = '<script>\n'
+  const SHEET = /<style>([^<]*)<\/style>/
+  const SIDES = /\binset:0;?/g
+  const THROWN = 'thrown by the tool as the script starts'
+  // Longer than the longest wait of the page: its loader gives a load up after 60 s in which nothing moves (src/loader/index.ts, STILL_MS).
+  const AFTER = 90000
+  const count = (text, what) => (typeof what === 'string' ? text.split(what).length - 1 : (text.match(what)?.length ?? 0))
+  const sheet = SHEET.exec(html)?.[1] ?? ''
+  // The face the script names behind the page's own, which the built page carries in the loader's sheet.
+  const face = /<script nomodule>[\s\S]*?font-family: 'Jost', '([^']+)'/.exec(html)?.[1] ?? null
+  const made = count(html, MODULE) === 1 && count(html, OLD) === 1 && count(html, FIRST) === 1 && main !== null && WORDS !== ''
+  const WHY = `the built page has ${count(html, MODULE)} line(s) of a module script, ${count(html, OLD)} script(s) with nomodule and ${count(html, FIRST)} script(s) without an attribute, and src/copy.ts ${WORDS ? 'has' : 'has not'} the words: the tool makes this case only with one of each`
+
+  const secs = (ms) => (ms === null || ms === undefined ? 'never' : (ms / 1000).toFixed(1) + ' s')
+  const list = (a) => (a.length ? a.map((t) => (t.length > 150 ? t.slice(0, 150) + '...' : t)).join(' | ') : 'none')
+  const want = (id) => !onlyRows || onlyRows.includes(id)
+
+  /** The document as the row's browser is given it. */
+  const changed = (text, { both, failFirst, noSides }) => {
+    let t = text.replace(OLD, '<script>')
+    if (!both) t = t.replace(MODULE, '')
+    if (failFirst) t = t.replace(FIRST, `${FIRST}throw new Error('${THROWN}')\n`)
+    if (noSides) t = t.replace(SHEET, (all) => all.replace(SIDES, ''))
+    return t
+  }
+
+  /** Where the words stand and how: the box of their letters, the window, the face, and whether the page can be moved. */
+  const wordsBox = (page) =>
+    page.evaluate(() => {
+      const line = document.querySelector('[role="status"]')
+      if (!line) return null
+      // The letters themselves: the boxes of the pieces of text, line by line, and not the boxes that hold them.
+      const rects = []
+      const walk = document.createTreeWalker(line, NodeFilter.SHOW_TEXT)
+      for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+        const range = document.createRange()
+        range.selectNodeContents(node)
+        for (const r of range.getClientRects()) if (r.width > 0 && r.height > 0) rects.push(r)
+      }
+      if (!rects.length) return null
+      const round = (v) => Math.round(v * 10) / 10
+      const style = getComputedStyle(line)
+      const faces = []
+      document.fonts.forEach((f) => faces.push(`${f.family.replace(/['"]/g, '')} ${f.status}`))
+      const root = document.documentElement
+      return {
+        box: [Math.min(...rects.map((r) => r.left)), Math.min(...rects.map((r) => r.top)), Math.max(...rects.map((r) => r.right)), Math.max(...rects.map((r) => r.bottom))].map(round),
+        lines: new Set(rects.map((r) => Math.round(r.top))).size,
+        window: [window.innerWidth, window.innerHeight],
+        page: [root.scrollWidth, root.scrollHeight, root.scrollLeft, root.scrollTop],
+        size: style.fontSize,
+        ink: style.color,
+        faces: [...new Set(faces)].sort(),
+        statuses: document.querySelectorAll('[role="status"]').length,
+      }
+    })
+
+  /** The screen: how bright the words are at their brightest, and the mean and the spread of all that is not the words, of 255. */
+  const screenOf = async (png, box) => {
+    const { data, info } = await sharp(png).removeAlpha().greyscale().raw().toBuffer({ resolveWithObject: true })
+    const sx = info.width / box.window[0]
+    const sy = info.height / box.window[1]
+    const [l, t, r, b] = [Math.floor(box.box[0] * sx) - 2, Math.floor(box.box[1] * sy) - 2, Math.ceil(box.box[2] * sx) + 2, Math.ceil(box.box[3] * sy) + 2]
+    let ink = 0
+    let n = 0
+    let sum = 0
+    let squares = 0
+    for (let y = 0; y < info.height; y++)
+      for (let x = 0; x < info.width; x++) {
+        const v = data[y * info.width + x]
+        if (x >= l && x < r && y >= t && y < b) ink = Math.max(ink, v)
+        else {
+          n++
+          sum += v
+          squares += v * v
+        }
+      }
+    const mean = n ? sum / n : NaN
+    return { ink, mean, spread: n ? Math.sqrt(Math.max(0, squares / n - mean * mean)) : NaN }
+  }
+
+  const reading = async (page, file) => {
+    const s = await stands(page)
+    const box = await wordsBox(page)
+    const png = await page.screenshot({ path: path.join(out, file) })
+    return { ...s, at: box, screen: box ? await screenOf(png, box) : null }
+  }
+
+  /** One visit: the page is opened and read when the words stand. `again()` reads it once more AFTER ms later and ends the visit. */
+  const open = async (id, { size, both = false, failFirst = false, noSides = false, refuse = false, answer = null, noWebgl2 = false }) => {
+    const context = await browser.newContext({ viewport: size, deviceScaleFactor: 1 })
+    if (noWebgl2)
+      await context.addInitScript(() => {
+        const real = HTMLCanvasElement.prototype.getContext
+        HTMLCanvasElement.prototype.getContext = function (kind, ...rest) {
+          return kind === 'webgl2' ? null : real.call(this, kind, ...rest)
+        }
+      })
+    const page = await context.newPage()
+    const log = listen(page, url)
+    await log.ready
+    const note = { documents: 0, asked: 0 }
+    await page.route(
+      (u) => u.href === url,
+      async (route) => {
+        note.documents++
+        const response = await route.fetch()
+        // The server's own word on the length is left out: the changed document has another.
+        const headers = { ...response.headers() }
+        delete headers['content-length']
+        await route.fulfill({ status: response.status(), headers, body: changed(await response.text(), { both, failFirst, noSides }) })
+      },
+    )
+    if (refuse || answer)
+      await page.route(`**/assets/${main}`, (route) => {
+        note.asked++
+        return refuse ? route.abort('failed') : route.fulfill({ status: 200, contentType: 'text/javascript', body: answer })
+      })
+    const began = Date.now()
+    await page.goto(url, { waitUntil: 'commit' })
+    let wordsAt = null
+    await until('the words', async () => {
+      const s = await stands(page).catch(() => null)
+      if (s?.said.includes(WORDS) && wordsAt === null) wordsAt = Date.now() - began
+      return wordsAt !== null
+    }, 20000, 100).catch(() => undefined)
+    // The loader's number moves within this time where a loader stands, and a part that was refused has been answered for.
+    await sleep(2500)
+    const first = await reading(page, `${id}.png`)
+    const again = async () => {
+      await sleep(Math.max(0, (wordsAt ?? 0) + AFTER - (Date.now() - began)))
+      const waited = Date.now() - began - (wordsAt ?? 0)
+      const last = await reading(page, `${id}-after.png`)
+      await context.close()
+      return { first, last, wordsAt, waited, log, note, size, target: refuse || answer ? main : null }
+    }
+    return again
+  }
+
+  const tell = (r) =>
+    `said as a status: ${list(r.said)}${r.at ? `, ${r.at.statuses} status in the page` : ''}; ` +
+    `${r.at ? `their letters stand in ${r.at.box.join(' ')} (left, top, right, bottom) of a window of ${r.at.window.join('x')}, on ${r.at.lines} line(s), at ${r.at.size}, ink ${r.at.ink}, at their brightest ${r.screen.ink} of 255; the page is ${r.at.page[0]}x${r.at.page[1]} and stands at ${r.at.page[2]} ${r.at.page[3]}; faces: ${list(r.at.faces)}; ` : 'no letters on the screen; '}` +
+    `loader ${r.pre}${r.number ? ` at number ${r.number}` : ''}; still: ${r.still.pictures} picture(s) at opacity ${r.still.opacity}; buttons: ${list(r.controls)}; canvas ${r.canvas ? `opacity ${r.canvas.opacity}${r.canvas.live ? ', live' : ''}` : 'none'}` +
+    `${r.screen ? `; the screen beside the words: mean ${deg(r.screen.mean, 1)}, spread ${deg(r.screen.spread, 1)} of 255` : ''}`
+  const seen = (v) =>
+    `words first seen at ${secs(v.wordsAt)}; THEN: ${tell(v.first)}. AFTER ${secs(v.waited)} MORE: ${tell(v.last)}. ` +
+    `${v.log.docs} document(s), asked of the server ${v.note.documents} time(s)${v.target ? `; ${v.target} asked ${v.note.asked} time(s)` : ''}; console errors: ${list(v.log.errors)}; thrown and not caught: ${list(v.log.uncaught)}`
+  // The words, once, whole inside the window, in the page's face, bright enough to be read, and nothing of the loader.
+  const whole = (r, size) =>
+    r.said.length === 1 &&
+    r.said[0] === WORDS &&
+    r.at !== null &&
+    r.at.statuses === 1 &&
+    r.at.box[0] >= 0 &&
+    r.at.box[1] >= 0 &&
+    r.at.box[2] <= size.width &&
+    r.at.box[3] <= size.height &&
+    r.at.window[0] === size.width &&
+    r.at.window[1] === size.height &&
+    r.at.page[0] <= size.width &&
+    r.at.page[1] <= size.height &&
+    r.at.page[2] === 0 &&
+    r.at.page[3] === 0 &&
+    face !== null &&
+    r.at.faces.includes(`${face} loaded`) &&
+    r.screen.ink >= 120 &&
+    r.pre === 'gone' &&
+    r.number === '' &&
+    r.controls.length === 0 &&
+    r.cannot !== null
+  const dimmed = (r) => r.still.pictures > 0 && Number(r.still.opacity) > 0.3 && Number(r.still.opacity) < 0.34 && r.screen.spread > 2
+  const dark = (r) => r.still.pictures === 0 && r.screen.mean < 12 && r.screen.spread < 1
+  const same = (v) => JSON.stringify([v.first.said, v.first.at?.box, v.first.at?.lines, v.first.at?.size, v.first.pre, v.first.controls]) === JSON.stringify([v.last.said, v.last.at?.box, v.last.at?.lines, v.last.at?.size, v.last.pre, v.last.controls])
+  const beyond = (v, allow = () => false) => [...v.log.errors, ...v.log.uncaught].filter((t) => !(v.target && t.includes(v.target)) && !allow(t))
+  const quick = (v) => v.wordsAt !== null && v.wordsAt <= 5000 && v.waited >= AFTER && v.log.docs === 1 && v.note.documents === 1
+
+  const SAID = `the words "${WORDS}" said once as a status within 5 s, whole inside the window, in the face of the page (${face ?? 'none named'}), at their brightest 120 of 255 or more; no loader, no number, no button`
+  const STAYS = `the same after ${AFTER / 1000} s more, which is longer than the longest wait of the page (60 s); one document`
+  const ON_STILL = 'the still under them, dimmed (opacity 0.32), a picture on the screen'
+  const ON_DARK = 'no still: the screen beside the words dark and flat (mean under 12, spread under 1 of 255)'
+  const WIDE = { width: 1280, height: 720 }
+  const TALL = { width: 390, height: 844 }
+  const at = (s) => `${s.width}x${s.height}`
+  const alone = 'the script is run and the module script is never asked for'
+  const bothRun = 'the script is run and the module script is asked for as well, as in a browser that knows module scripts and not the attribute'
+  const table = [
+    ['M8.1', `${alone}, the first script whole, window ${at(WIDE)}: the words for a browser that cannot draw, at once and for good`, `${SAID}; ${ON_STILL}; ${STAYS}; nothing in the console`, { size: WIDE }, (v) => whole(v.first, WIDE) && whole(v.last, WIDE) && dimmed(v.first) && dimmed(v.last) && same(v) && quick(v) && beyond(v).length === 0],
+    ['M8.2', `the same, window ${at(TALL)}`, `${SAID}; ${ON_STILL}; ${STAYS}; nothing in the console`, { size: TALL }, (v) => whole(v.first, TALL) && whole(v.last, TALL) && dimmed(v.first) && dimmed(v.last) && same(v) && quick(v) && beyond(v).length === 0],
+    ['M8.3', `${alone}, the first script made to fail at its first line (the tool puts a line that throws at its head), window ${at(WIDE)}: the words alone on the dark page`, `${SAID}; ${ON_DARK}; ${STAYS}; in the console the error the tool threw and nothing else`, { size: WIDE, failFirst: true }, (v) => whole(v.first, WIDE) && whole(v.last, WIDE) && dark(v.first) && dark(v.last) && same(v) && quick(v) && beyond(v, (t) => t.includes(THROWN)).length === 0 && v.log.uncaught.some((t) => t.includes(THROWN))],
+    ['M8.4', `the same, window ${at(TALL)}`, `${SAID}; ${ON_DARK}; ${STAYS}; in the console the error the tool threw and nothing else`, { size: TALL, failFirst: true }, (v) => whole(v.first, TALL) && whole(v.last, TALL) && dark(v.first) && dark(v.last) && same(v) && quick(v) && beyond(v, (t) => t.includes(THROWN)).length === 0 && v.log.uncaught.some((t) => t.includes(THROWN))],
+    ['M8.5', `${bothRun}; the page's main script (${main}) fails as it starts (the tool answers for it with a script that throws), window ${at(WIDE)}: the words are said once, and the page's answer to a script that failed adds none`, `${SAID}; ${ON_STILL}; ${STAYS}; in the console the error the tool threw and nothing else`, { size: WIDE, both: true, answer: `throw new Error('${THROWN}')\n` }, (v) => whole(v.first, WIDE) && whole(v.last, WIDE) && dimmed(v.first) && dimmed(v.last) && same(v) && quick(v) && v.note.asked > 0 && beyond(v, (t) => t.includes(THROWN)).length === 0 && v.log.uncaught.some((t) => t.includes(THROWN))],
+    ['M8.6', `${bothRun}; the page's main script is refused, window ${at(WIDE)}: the same`, `${SAID}; ${ON_STILL}; ${STAYS}; in the console nothing beyond the request that did not come`, { size: WIDE, both: true, refuse: true }, (v) => whole(v.first, WIDE) && whole(v.last, WIDE) && dimmed(v.first) && dimmed(v.last) && same(v) && quick(v) && v.note.asked > 0 && beyond(v).length === 0],
+    ['M8.7', `${bothRun}; the page's main script comes whole and the browser gives no WebGL2 (a script before the page's own makes getContext answer null for webgl2), window ${at(WIDE)}: the page's own script says the same words in its notice, and they stand once`, `the words "${WORDS}" said once as a status, whole inside the window, no loader, no button; ${ON_STILL}; ${STAYS}; nothing thrown and not caught`, { size: WIDE, both: true, noWebgl2: true }, (v) => v.first.said.length === 1 && v.first.said[0] === WORDS && v.last.said.length === 1 && v.last.said[0] === WORDS && v.first.at?.statuses === 1 && v.last.at?.statuses === 1 && v.last.at.box[0] >= 0 && v.last.at.box[1] >= 0 && v.last.at.box[2] <= WIDE.width && v.last.at.box[3] <= WIDE.height && v.last.pre === 'gone' && v.last.controls.length === 0 && dimmed(v.last) && quick(v) && v.log.uncaught.length === 0],
+    ['M8.8', `${alone}, the first script whole, and the page's own sheet given without the one word for the four sides (${count(sheet, SIDES)} place(s) in it), window ${at(WIDE)}: the script names the four sides itself, so the words and the still stand as in M8.1`, `${SAID}; ${ON_STILL}; ${STAYS}; nothing in the console; the letters in the box of M8.1`, { size: WIDE, noSides: true }, (v, kept) => whole(v.first, WIDE) && whole(v.last, WIDE) && dimmed(v.first) && dimmed(v.last) && same(v) && quick(v) && beyond(v).length === 0 && (!kept['M8.1'] || JSON.stringify(kept['M8.1'].last.at.box) === JSON.stringify(v.last.at.box))],
+  ].filter(([id]) => want(id))
+
+  if (!made) {
+    for (const [id, promise, expected] of table) row('M8', id, promise, expected, WHY, null)
+    return
+  }
+  // The visits are opened one after the other and read; their waits then run side by side, and each is read once more.
+  const going = []
+  for (const [id, , , options] of table) going.push([id, await open(id, options)])
+  const kept = {}
+  for (const [id, again] of going) kept[id] = await again()
+  for (const [id, promise, expected, options, ok] of table) {
+    const v = kept[id]
+    if (options.noSides && count(sheet, SIDES) < 1) row('M8', id, promise, expected, `the page's own sheet names the four sides in that one word at no place: the tool cannot make this case; ${seen(v)}`, null, v)
+    else row('M8', id, promise, expected, seen(v), ok(v, kept), v)
+  }
 }
 
 /**
@@ -1864,7 +2101,7 @@ async function m7(browser, url) {
   )
 }
 
-const ITEMS = { M1: m1, M2: m2, M3: m3, M4: m4, M5: m5, M6: m6, M7: m7, M9: m9 }
+const ITEMS = { M1: m1, M2: m2, M3: m3, M4: m4, M5: m5, M6: m6, M7: m7, M8: m8, M9: m9 }
 
 const server = await serve({ dist })
 const browser = await launch()
