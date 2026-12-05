@@ -34,6 +34,13 @@ const script = /<script>([\s\S]*?)<\/script>/.exec(html)?.[1] ?? ''
 interface Style {
   [key: string]: string
 }
+/** Where a browser has laid a node out. */
+interface Box {
+  left: number
+  top: number
+  width: number
+  height: number
+}
 class El {
   style: Style = {}
   children: El[] = []
@@ -43,6 +50,10 @@ class El {
   src = ''
   srcset = ''
   type = ''
+  className = ''
+  hidden?: boolean
+  /** The box of a node a test gives one; every other node has none. */
+  laidAt: (() => Box) | null = null
   constructor(readonly tag: string, public clientWidth = 0, public clientHeight = 0) {}
   get firstChild(): El | null {
     return this.children[0] ?? null
@@ -77,15 +88,15 @@ class El {
   remove(): void {
     this.parentNode?.removeChild(this)
   }
-  /** The first of a tag in it, in the order of the page. */
-  querySelector(tag: string): El | null {
-    return this.all(tag)[0] ?? null
+  /** The first of a tag in it, or of a class where the name begins with a dot, in the order of the page. */
+  querySelector(what: string): El | null {
+    return (what.startsWith('.') ? this.within().filter((c) => c.className === what.slice(1)) : this.all(what))[0] ?? null
   }
   setAttribute(k: string, v: string): void {
     this.attrs[k] = v
   }
-  getBoundingClientRect(): { height: number } {
-    return { height: this.style.cssText?.includes('env(safe-area-inset-bottom') ? El.inset : 0 }
+  getBoundingClientRect(): Box {
+    return this.laidAt?.() ?? { left: 0, top: 0, width: 0, height: this.style.cssText?.includes('env(safe-area-inset-bottom') ? El.inset : 0 }
   }
   /** The safe area under the page, as the browser would lay out an element that is that high. */
   static inset = 0
@@ -97,6 +108,10 @@ class El {
   }
   all(tag: string): El[] {
     return this.children.flatMap((c) => [...(c.tag === tag ? [c] : []), ...c.all(tag)])
+  }
+  /** Everything in it, in the order of the page. */
+  within(): El[] {
+    return this.children.flatMap((c) => [c, ...c.within()])
   }
 }
 
@@ -111,6 +126,8 @@ interface Screen {
   /** What the browser answers to a media rule, where the test asks for another answer than the screen gives. */
   media?: (query: string) => boolean
   table?: Table
+  /** The pre-loader's nodes, on a page that has them. */
+  pre?: El
 }
 
 /** A browser's answer to the media rules the interface is written with. */
@@ -133,11 +150,12 @@ function holds(query: string, width: number, height: number, coarse: boolean): b
   )
 }
 
-function open(width: number, height: number, search = '', screen: Screen = {}): { box: El; win: { firstStill?: FirstStill; stillOf?: (season: string) => void; resize(w: number, h: number): void; later(): void } } {
+function open(width: number, height: number, search = '', screen: Screen = {}): { box: El; win: { firstStill?: FirstStill; stillOf?: (season: string) => void; resize(w: number, h: number): void; later(): void; frame(): number } } {
   const box = new El('div', width, height)
   El.inset = screen.inset ?? 0
   const listeners: Record<string, (() => void)[]> = {}
   const timers: (() => void)[] = []
+  const frames: (() => void)[] = []
   const win = {
     innerWidth: width,
     innerHeight: height,
@@ -146,6 +164,7 @@ function open(width: number, height: number, search = '', screen: Screen = {}): 
     addEventListener: (name: string, fn: () => void) => void (listeners[name] ??= []).push(fn),
     removeEventListener: (name: string, fn: () => void) => void (listeners[name] = (listeners[name] ?? []).filter((x) => x !== fn)),
     setTimeout: (fn: () => void) => timers.push(fn),
+    requestAnimationFrame: (fn: () => void) => frames.push(fn),
     matchMedia: (query: string) => ({ matches: screen.media ? screen.media(query) : holds(query, win.innerWidth, win.innerHeight, screen.coarse === true) }),
     resize(w: number, h: number) {
       box.clientWidth = win.innerWidth = w
@@ -155,8 +174,15 @@ function open(width: number, height: number, search = '', screen: Screen = {}): 
     later() {
       for (const fn of timers.splice(0)) fn()
     },
+    /** The browser's next frame: what the page asked to be called before that frame is painted is called, once. It says
+     * how many calls that were. */
+    frame() {
+      const due = frames.splice(0)
+      for (const fn of due) fn()
+      return due.length
+    },
   }
-  const doc = { getElementById: (id: string) => (id === 'first' ? box : null), createElement: (tag: string) => new El(tag) }
+  const doc = { getElementById: (id: string) => (id === 'first' ? box : id === 'pre' ? (screen.pre ?? null) : null), createElement: (tag: string) => new El(tag) }
   new Function('window', 'document', 'location', screen.table ? script.replace(tableText, JSON.stringify(screen.table)) : script)(win, doc, { search, hostname: 'localhost' })
   return { box, win }
 }
@@ -214,6 +240,22 @@ const clearOf = (over: Laid, under: Laid): number[] => [
   over.bottom - over.thin[2] - under.globe.foot,
   under.globe.cx - RIM * under.globe.r - (over.x + over.thin[3]),
 ]
+/** One globe on a screen: the lowest picture fills it whole, and no copy shows its glass or its foot where the picture over it
+ * thins out or ends. A picture thins out toward an edge it does not reach, over a pixel or more, and toward no other. */
+function expectOneGlobe(layers: Laid[], w: number, h: number, at: string): void {
+  const lowest = layers[layers.length - 1]!
+  expect(Math.max(...bareOf(lowest, w, h)), at).toBeLessThanOrEqual(1e-6)
+  expect(lowest.thin, at).toEqual([0, 0, 0, 0])
+  for (let j = 0; j + 1 < layers.length; j++) {
+    const bare = bareOf(layers[j]!, w, h)
+    const clear = clearOf(layers[j]!, layers[j + 1]!)
+    for (let e = 0; e < 4; e++) {
+      if (bare[e]! > 1e-6) expect(clear[e], `${at}: the globe of copy ${j + 1} toward the ${TOWARD[(e + 2) % 4]} of the picture over it`).toBeGreaterThanOrEqual(-1e-6)
+      else expect(layers[j]!.thin[e], at).toBe(0)
+      if (bare[e]! > 0.5) expect(layers[j]!.thin[e], `${at}: picture ${j} ends at a line`).toBeGreaterThanOrEqual(1)
+    }
+  }
+}
 
 describe('the stills the page paints first', () => {
   it('has a table, written by the tool, that names the seasons of the config', () => {
@@ -347,20 +389,9 @@ describe('the page before the app runs', () => {
           const at = `${w}x${h}${coarse ? ' touch' : ''}`
           const { box } = open(w, h, '', { coarse })
           const layers = laidIn(box)
-          const lowest = layers[layers.length - 1]!
           screens++
           if (layers.length > 1) copied++
-          expect(Math.max(...bareOf(lowest, w, h)), at).toBeLessThanOrEqual(1e-6)
-          expect(lowest.thin, at).toEqual([0, 0, 0, 0])
-          for (let j = 0; j + 1 < layers.length; j++) {
-            const bare = bareOf(layers[j]!, w, h)
-            const clear = clearOf(layers[j]!, layers[j + 1]!)
-            for (let e = 0; e < 4; e++) {
-              if (bare[e]! > 1e-6) expect(clear[e], `${at}: the globe of copy ${j + 1} toward the ${TOWARD[(e + 2) % 4]} of the picture over it`).toBeGreaterThanOrEqual(-1e-6)
-              else expect(layers[j]!.thin[e], at).toBe(0)
-              if (bare[e]! > 0.5) expect(layers[j]!.thin[e], `${at}: picture ${j} ends at a line`).toBeGreaterThanOrEqual(1)
-            }
-          }
+          expectOneGlobe(layers, w, h, at)
         }
       }
     }
@@ -522,8 +553,9 @@ describe('the first paint, before the still has arrived', () => {
     // The page's source: the stills' table and script, and since the pre-loader stands in the page from its first paint
     // the two places and the few lines of script that are its own (tests/loader.test.ts holds what the build adds there),
     // and since the notice has its sheet in the page the line that tells the root element the row the base ends at
-    // (Order 694, N4). The bar stands on the next full 250 over the page's bytes.
-    expect(Buffer.byteLength(html)).toBeLessThan(42500)
+    // (Order 694, N4), and the lines by which a loader that stands may ask for a smaller still (Order 693). The bar stands on
+    // the next full 250 over the page's bytes.
+    expect(Buffer.byteLength(html)).toBeLessThan(43250)
   })
 
   it('lays the soft picture of the season over the whole screen, out of focus, with the still unseen above it', () => {
@@ -612,6 +644,216 @@ describe('the page once the app runs', () => {
     win.firstStill!.end()
     expect(box.children).toHaveLength(0)
     expect(win.firstStill).toBeUndefined()
+  })
+})
+
+// While the pre-loader stands, its sheet may ask for a smaller still (src/loader/look.ts): the box of one node of the
+// loader, `.pre-q`, is then the glass the still is laid by. The page asks that node at every laying. A hidden loader has
+// no boxes, so the page lays the still once more when it has shown the loader: in the first frame, before that frame is
+// painted, and not in the script that shows it. There the browser would have to lay the loader out at once, and once
+// more for the frame, both before the loader's face is ready: measured, that held the first paint back.
+type Glass = { cx: number; cy: number; r: number }
+const around = (g: Glass): Box => ({ left: g.cx - g.r, top: g.cy - g.r, width: 2 * g.r, height: 2 * g.r })
+/** The live glass, as the page told it to the loader at its last laying. */
+const toldTo = (pre: El): Glass => {
+  const m = /^--gx:([^;]+)px;--gy:([^;]+)px;--gr:([^;]+)px/.exec(pre.style.cssText ?? '')
+  return { cx: Number(m?.[1]), cy: Number(m?.[2]), r: Number(m?.[3]) }
+}
+/** The loader as the page holds it before its script runs: hidden. With `box` it has the node, and `box` says where a
+ * browser lays that node out for the live glass the loader was told; it has a box only while the loader is shown and in
+ * the page. `asked` holds, for every time the page asked the node, whether the loader was shown then. */
+function loaderWith(box?: (live: Glass) => Box | null): { pre: El; asked: boolean[] } {
+  const pre = new El('body').appendChild(new El('div'))
+  pre.hidden = true
+  const asked: boolean[] = []
+  if (box) {
+    const q = pre.appendChild(new El('i'))
+    q.className = 'pre-q'
+    q.laidAt = () => {
+      const shown = pre.hidden === false && pre.parentNode !== null
+      asked.push(shown)
+      return (shown ? box(toldTo(pre)) : null) ?? { left: 0, top: 0, width: 0, height: 0 }
+    }
+  }
+  return { pre, asked }
+}
+/** Every picture of a page, with all that the page wrote on it. */
+const laidAs = (box: El): string => JSON.stringify([box.all('img').map((img) => [img.src, img.style]), box.all('source').map((s) => [s.srcset, s.type])])
+
+describe('the page while its pre-loader stands', () => {
+  // The judged three, and three windows at which a loader may ask for a smaller still; a finger or a mouse; by how much.
+  const windows: [number, number, boolean, number][] = [
+    ...judged.map((f): [number, number, boolean, number] => [f.width, f.height, f.id !== 'hd', 0.9]),
+    [768, 1024, true, 0.86],
+    [800, 768, false, 0.78],
+    [480, 320, false, 0.9],
+  ]
+
+  it('lays the still by the box of the loader’s node where that is smaller than the live glass: the file is the one for the live size, and the loader is told the live glass', () => {
+    for (const [w, h, coarse, k] of windows) {
+      const at = `${w}x${h} by ${k}`
+      const plain = loaderWith()
+      const twin = open(w, h, '', { coarse, pre: plain.pre })
+      const small = (g: Glass): Glass => ({ cx: g.cx - 3, cy: g.cy + 2, r: g.r * k })
+      const { pre, asked } = loaderWith((g) => around(small(g)))
+      const { box, win } = open(w, h, '', { coarse, pre })
+      // The first laying stands before the loader is shown and finds no box: until the first frame the still lies as on a
+      // page without the node. The page has asked for that frame, once, and lays the still once more in it.
+      expect(pre.hidden, at).toBe(false)
+      expect(asked, at).toEqual([false])
+      expect(laidAs(box), at).toBe(laidAs(twin.box))
+      expect(win.frame(), at).toBe(1)
+      expect(asked, at).toEqual([false, true])
+      expect(win.frame(), at).toBe(0)
+      const [globe, live] = [laidIn(box)[0]!.globe, laidIn(twin.box)[0]!.globe]
+      const want = small(toldTo(pre))
+      expect(globe.cx, at).toBeCloseTo(want.cx, 6)
+      expect(globe.cy, at).toBeCloseTo(want.cy, 6)
+      expect(globe.r, at).toBeCloseTo(want.r, 6)
+      // The still is chosen for the live size, so no other file is asked for and the picture is sharp when it has grown.
+      expect([...new Set(stillsIn(box).map((img) => img.src))], at).toEqual([...new Set(stillsIn(twin.box).map((img) => img.src))])
+      expect(box.all('source')[0]!.srcset, at).toBe(twin.box.all('source')[0]!.srcset)
+      // The loader is told what a page without the node tells it: the glass the app will draw, and its foot.
+      expect(pre.style.cssText, at).toBe(plain.pre.style.cssText)
+      expect(toldTo(pre).cx, at).toBeCloseTo(live.cx, 6)
+      expect(toldTo(pre).cy, at).toBeCloseTo(live.cy, 6)
+      expect(toldTo(pre).r, at).toBeCloseTo(live.r, 6)
+    }
+  })
+
+  it('lays the still as a page without that node does where the box is not smaller by more than a pixel of width, or is none', () => {
+    for (const [w, h, coarse] of windows) {
+      const plain = loaderWith()
+      const twin = laidAs(open(w, h, '', { coarse, pre: plain.pre }).box)
+      // A loader without the node changes nothing: a page with no loader at all lays the same.
+      expect(laidAs(open(w, h, '', { coarse }).box), `${w}x${h}`).toBe(twin)
+      const cases: Record<string, (g: Glass) => Box | null> = {
+        'as large': (g) => around(g),
+        larger: (g) => around({ ...g, r: g.r * 1.2 }),
+        'a pixel of width smaller': (g) => ({ left: g.cx - g.r + 0.5, top: g.cy - g.r + 0.5, width: 2 * g.r - 1, height: 2 * g.r - 1 }),
+        'no box': () => null,
+      }
+      for (const [name, box] of Object.entries(cases)) {
+        const { pre, asked } = loaderWith(box)
+        const page = open(w, h, '', { coarse, pre })
+        expect(page.win.frame(), `${w}x${h}: ${name}`).toBe(1)
+        expect(laidAs(page.box), `${w}x${h}: ${name}`).toBe(twin)
+        expect(asked, `${w}x${h}: ${name}`).toEqual([false, true])
+      }
+      // A little more than a pixel is followed.
+      const { pre } = loaderWith((g) => ({ left: g.cx - g.r + 0.5005, top: g.cy - g.r + 0.5005, width: 2 * g.r - 1.001, height: 2 * g.r - 1.001 }))
+      const { box, win } = open(w, h, '', { coarse, pre })
+      win.frame()
+      expect(laidIn(box)[0]!.globe.r, `${w}x${h}`).toBeCloseTo(toldTo(pre).r - 0.5005, 6)
+      expect(laidAs(box), `${w}x${h}`).not.toBe(twin)
+    }
+  })
+
+  it('leaves the still at the live size on the pages it takes the loader out of, and fails on none that lays no still', () => {
+    const f = config.formats.hd
+    const smaller = (g: Glass): Box => around({ ...g, r: g.r * 0.8 })
+    for (const search of ['?mode=probe', '?detail=first']) {
+      const { pre, asked } = loaderWith(smaller)
+      const { box, win } = open(f.width, f.height, search, { pre })
+      const twin = open(f.width, f.height, search)
+      expect(pre.parentNode, search).toBeNull()
+      // No frame is asked for where the loader is out of the page.
+      expect(win.frame(), search).toBe(0)
+      expect(asked, search).toEqual([false])
+      expect(laidAs(box), search).toBe(laidAs(twin.box))
+      // Nor does the app's word find a box in a loader that is out of the page.
+      for (const p of [win, twin.win]) p.firstStill!.place({ cx: f.width / 2 + 4, cy: f.height / 2 - 6, r: f.height / 3 })
+      expect(asked, search).toEqual([false, false])
+      expect(laidAs(box), search).toBe(laidAs(twin.box))
+    }
+    for (const search of ['?mode=loop', '?mode=autopilot', '?mode=capture']) {
+      const { pre, asked } = loaderWith(smaller)
+      const { box, win } = open(f.width, f.height, search, { pre })
+      expect(pre.parentNode, search).toBeNull()
+      expect(win.firstStill, search).toBeUndefined()
+      expect(win.frame(), search).toBe(0)
+      expect(asked, search).toEqual([])
+      expect(box.all('img'), search).toHaveLength(0)
+    }
+  })
+
+  it('follows the box when the window changes and when the app says where its glass is, and lays the still at the live size again once the node has no box', () => {
+    const k = 0.78
+    let gone = false
+    const { pre } = loaderWith((g) => (gone ? null : around({ ...g, r: g.r * k })))
+    const plain = loaderWith()
+    const [page, twin] = [open(800, 768, '', { pre }), open(800, 768, '', { pre: plain.pre })]
+    expect([page.win.frame(), twin.win.frame()]).toEqual([1, 0])
+    const small = (at: string): void => {
+      const [globe, live] = [laidIn(page.box)[0]!.globe, toldTo(pre)]
+      expect(pre.style.cssText, at).toBe(plain.pre.style.cssText)
+      expect(globe.cx, at).toBeCloseTo(live.cx, 6)
+      expect(globe.cy, at).toBeCloseTo(live.cy, 6)
+      expect(globe.r, at).toBeCloseTo(live.r * k, 6)
+    }
+    small('at first')
+    for (const p of [page, twin]) p.win.resize(768, 1024)
+    small('a window turned')
+    const glass = { cx: 380, cy: 500, r: 260 }
+    for (const p of [page, twin]) p.win.firstStill!.place(glass)
+    expect(toldTo(pre)).toEqual(glass)
+    small('the app’s word')
+    expect(laidAs(page.box)).not.toBe(laidAs(twin.box))
+    // The loader goes: its sheet takes the box away, and its look asks for one more laying before the live picture comes.
+    gone = true
+    for (const p of [page, twin]) p.win.firstStill!.place(null)
+    expect(laidAs(page.box)).toBe(laidAs(twin.box))
+  })
+
+  it('asks for no frame where the loader has no such node, and lays the still once', () => {
+    // The loader of this branch has none (src/loader/look.ts brings it): for such a page nothing at all is added.
+    for (const [w, h, coarse] of windows) {
+      const { pre } = loaderWith()
+      const { box, win } = open(w, h, '', { coarse, pre })
+      const laid = laidAs(box)
+      expect(pre.hidden, `${w}x${h}`).toBe(false)
+      expect(win.frame(), `${w}x${h}`).toBe(0)
+      expect(laidAs(box), `${w}x${h}`).toBe(laidAs(open(w, h, '', { coarse }).box))
+      expect(laidAs(box), `${w}x${h}`).toBe(laid)
+    }
+  })
+
+  it('lays in that frame what stands and chooses nothing anew, and lays nothing once the still is gone', () => {
+    const smaller = (g: Glass): Box => around({ ...g, r: g.r * 0.78 })
+    // A tab that is not looked at has no frames: the app may say where its glass is before the first one comes. The app's
+    // word keeps the still that stands, and so does the frame: it lays that still once more, by the same box.
+    const glass = { cx: 400, cy: 250, r: 150 }
+    const [late, twin] = [loaderWith(smaller), loaderWith(smaller)]
+    const [page, other] = [open(800, 768, '', { pre: late.pre }), open(800, 768, '', { pre: twin.pre })]
+    for (const p of [page, other]) p.win.firstStill!.place(glass)
+    const before = laidAs(page.box)
+    expect(page.win.frame()).toBe(1)
+    expect(laidAs(page.box)).toBe(before)
+    expect(late.asked).toEqual([false, true, true])
+    // This glass is one for which a new choice would take another still: a laying that chooses anew shows it.
+    other.win.firstStill!.place(null, true)
+    expect(new Set(stillsIn(other.box).map((img) => img.src))).not.toEqual(new Set(stillsIn(page.box).map((img) => img.src)))
+    // The still taken away before the frame (src/loader/index.ts ends it when the live picture stands): the frame finds
+    // nothing to lay, asks the node nothing and fails on nothing.
+    const gone = loaderWith(smaller)
+    const ended = open(800, 768, '', { pre: gone.pre })
+    ended.win.firstStill!.end()
+    expect(ended.win.frame()).toBe(1)
+    expect(ended.box.all('img')).toHaveLength(0)
+    expect(gone.asked).toEqual([false])
+  })
+
+  // By how much a still may stand smaller differs from window to window: the copies under it reach only so far, each
+  // being only so much larger than the one over it that its glass stays hidden. These windows and amounts hold.
+  it('shows one globe under a still that stands smaller, at the windows and by the amounts named here', () => {
+    for (const [w, h, coarse, k] of windows) {
+      const { pre } = loaderWith((g) => around({ ...g, r: g.r * k }))
+      const { box, win } = open(w, h, '', { coarse, pre })
+      win.frame()
+      const layers = laidIn(box)
+      expect(layers.length, `${w}x${h} by ${k}`).toBeGreaterThan(1)
+      expectOneGlobe(layers, w, h, `${w}x${h} by ${k}`)
+    }
   })
 })
 

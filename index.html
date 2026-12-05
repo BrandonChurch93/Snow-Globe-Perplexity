@@ -50,8 +50,9 @@
         transition: opacity 0.5s ease;
       }
       /* Less motion asked: the live picture comes in one step, and so does the still (its fade is set by the script). */
+      /* Not behind a smaller still (data-grow): there the live picture fades in. */
       @media (prefers-reduced-motion: reduce) {
-        #view[data-live],
+        html:not([data-grow]) #view[data-live],
         #first img {
           transition: none !important;
         }
@@ -408,6 +409,10 @@
             layers.push(layer)
             box.appendChild(layer.el)
           }
+          // The loader may want a smaller still while it stands: the box of its node .pre-q is the glass then.
+          var q = pre && pre.querySelector('.pre-q')
+          q = q && q.getBoundingClientRect()
+          if (q && q.width && q.width < 2 * g.r - 1) g = { cx: q.left + q.width / 2, cy: q.top + q.height / 2, r: q.width / 2 }
           for (var i = 0; i < layers.length; i++) lay(layers[i], w, h, g)
         }
 
@@ -451,6 +456,12 @@
         var asked = new URLSearchParams(location.search)
         if (window.firstStill && asked.get('mode') !== 'probe' && asked.get('detail') !== 'first') pre.hidden = false
         else pre.parentNode.removeChild(pre)
+        // That node has a box only now: the still is laid again in the first frame, before its paint. Laid here, the
+        // browser would lay the loader out twice before the loader's face is ready.
+        if (pre.parentNode && pre.querySelector('.pre-q'))
+          window.requestAnimationFrame(function () {
+            if (window.firstStill) window.firstStill.place(null)
+          })
         // The one load the page made by itself after a lost drawing is told so (the build: src/app/mark.ts).
         /*again:mark*/
         // Its face is in the page (vite.config.ts) and is asked for here, before the first paint, and not by that paint.

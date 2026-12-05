@@ -2452,11 +2452,13 @@ describe('what a reader is told, and what a visitor who asked for less motion is
     expect(loaderHtml()).not.toContain('role="alert"')
   })
 
-  it('with reduced motion both fades of the page are off: the still comes in one step, and the live picture over it in one', () => {
+  it('with reduced motion both fades of the page are off: the still comes in one step, and the live picture over it in one, but behind a still that stood smaller', () => {
     const page = read('index.html')
-    // One rule for both, in the page's own sheet, so that it holds from the first paint and before any script.
+    // One rule for both, in the page's own sheet, so that it holds from the first paint and before any script. Where the
+    // still stood smaller under the loader (its look marks the root element with data-grow) nothing grows when less motion
+    // is asked: there the live picture keeps its fade.
     expect(page).toMatch(
-      /\n {6}#view\[data-live\] \{\n {8}opacity: 1;\n {8}transition: opacity 0\.5s ease;\n {6}\}\n(?: {6}\/\*.*\*\/\n)* {6}@media \(prefers-reduced-motion: reduce\) \{\n {8}#view\[data-live\],\n {8}#first img \{\n {10}transition: none !important;\n {8}\}\n {6}\}\n/,
+      /\n {6}#view\[data-live\] \{\n {8}opacity: 1;\n {8}transition: opacity 0\.5s ease;\n {6}\}\n(?: {6}\/\*.*\*\/\n)* {6}@media \(prefers-reduced-motion: reduce\) \{\n {8}html:not\(\[data-grow\]\) #view\[data-live\],\n {8}#first img \{\n {10}transition: none !important;\n {8}\}\n {6}\}\n/,
     )
     // The fade of the still is set by the page's script on the picture itself and nowhere else: a rule of the sheet
     // that is marked important is the one thing that stands over it, and every picture of the still is inside #first.
