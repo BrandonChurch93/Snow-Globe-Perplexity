@@ -46,15 +46,26 @@ const SIGN = {
 
 const FONTS = ['jost-latin-wght-normal.woff2', 'OFL.txt']
 
-/** How wide a picture stands in each place, for the browser's choice between its two widths. */
+/** How wide a picture stands in each place, for the browser's choice between its two widths. The cover's third
+    entry says what page.css does to the column on a wide screen that is not tall (COLUMN below): there the cover is
+    narrower than 1072 px, and a screen of 1280 by 720 px takes the narrower file. A browser that does not read that
+    entry passes it over and reads the two after it, which are the whole list of before. */
 const SIZES = {
-  cover: '(max-width: 480px) calc(100vw - 28px), (max-width: 1120px) calc(100vw - 48px), 1072px',
+  cover: '(max-width: 480px) calc(100vw - 28px), (max-width: 860px) calc(100vw - 48px), (min-height: 520px) and (max-height: 860px) min(calc(100vw - 48px), clamp(712px, calc((100vh - 236px) * 1.7778), 1072px)), (max-width: 1120px) calc(100vw - 48px), 1072px',
   step: '(max-width: 480px) calc(100vw - 56px), (max-width: 860px) calc(100vw - 76px), (max-width: 1120px) calc((100vw - 118px) * 0.5455), 547px',
   pair: '(max-width: 480px) calc(50vw - 31px), (max-width: 860px) calc(50vw - 41px), (max-width: 1120px) calc((100vw - 118px) * 0.2727 - 3px), 271px',
   early: '(max-width: 480px) calc(50vw - 19px), (max-width: 860px) calc(50vw - 29px), (max-width: 1120px) calc((100vw - 68px) / 3), 351px',
   finished: '(max-width: 480px) calc(100vw - 28px), (max-width: 860px) calc(100vw - 48px), (max-width: 1120px) calc((100vw - 68px) / 3), 351px',
   season: '(max-width: 480px) calc(100vw - 30px), (max-width: 860px) calc(100vw - 50px), (max-width: 1120px) calc(50vw - 34px), 526px',
 }
+
+/** The rule of page.css that the cover's third entry repeats, less the 24 px of the column on each side. The build
+    holds page.css to it, so that the two do not part. */
+const COLUMN = `@media (min-width: 861px) and (min-height: 520px) and (max-height: 860px) {
+  :root {
+    --column: clamp(760px, calc((100vh - 236px) * 1.7778 + 48px), 1120px);
+  }
+}`
 
 /** The shape of the address page A's one link may have, held on the text as it is given. */
 const PLAIN_HTTPS = /^https:\/\/[a-z0-9.-]+(:\d+)?(\/|$)/
@@ -207,6 +218,8 @@ const cover = pictures.get(1)
 if (!cover) stop('pictures.json lists no picture 1. Picture 1 is the cover.')
 const laid = `url(img/${cover.name}-${Math.max(...cover.widths)}.webp)`
 if (!fs.readFileSync(path.join(src, 'page.css'), 'utf8').includes(laid)) stop(`review/src/page.css does not name the cover's widest file as ${laid}. It lays that file on the film of the noscript part.`)
+// The cover's sizes word repeats the column's rule for a wide screen that is not tall. The two are held to each other here.
+if (!fs.readFileSync(path.join(src, 'page.css'), 'utf8').includes(COLUMN)) stop(`review/src/page.css does not hold the column's rule for a wide screen that is not tall as the build knows it:\n${COLUMN}\nThe cover's sizes word repeats that rule.`)
 
 // Nothing is written until every source is held and the page is composed, so a build that stops leaves nothing behind.
 // The folder first: it is not there yet, or it is an empty folder.
