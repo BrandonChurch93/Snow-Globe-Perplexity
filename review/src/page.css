@@ -194,11 +194,13 @@ h1 {
   outline-offset: -4px;
 }
 
-/* A shade under the line at the foot of the cover, so that it reads over any picture. */
+/* A shade under the line at the foot of the cover, so that it reads over any picture.
+   It lies at the back of the button, so that the ring of the keyboard is drawn over it and not under it. */
 .cover::before {
   content: '';
   position: absolute;
   inset: 0;
+  z-index: -1;
   background: linear-gradient(180deg, rgb(var(--shade) / 0) 46%, rgb(var(--shade) / 0.3) 72%, rgb(var(--shade) / 0.78));
   transition: background-color 0.2s ease;
 }
