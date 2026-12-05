@@ -750,7 +750,7 @@ describe('the words', () => {
     expect(sheet).not.toMatch(/white-space:pre/)
   })
 
-  it('stand in three lines at the phrases where the column holds the longest of them, words unchanged, and on every page each phrase on lines of its own: balanced on an upright phone, and beside the glass on a wide page (Order 688, B1 and B6, with the words of Order 689, B)', () => {
+  it('are three phrases, words unchanged, each a node of its own in the nodes the loader builds in a model of the document and in the markup the build writes; the sheet is read as text for the rules that set each node on lines of its own, on an upright phone and beside the glass, and for the room of the third line; whether the longest phrase holds one line is reckoned for two page sizes from the sheet’s numbers and from widths measured once on the built page: no line is laid out in this test, and how the words fit in a browser is not seen here (Order 688, B1 and B6, with the words of Order 689, B)', () => {
     // The three lines: the first sentence turns after its colon, the second sentence is a line.
     const lines = ['This is a heavy application:', 'four detailed 3D seasons, drawn live in your browser.', 'That is why it takes a few moments to load.']
     expect(lines.join(' ')).toBe(WORDS.body.join(' '))
@@ -883,7 +883,7 @@ describe('the words', () => {
     expect(loaderHtml()).not.toMatch(/lost|loss|stopped|reload|sorry/i)
   })
 
-  it('gives that line no room where the words stand under the glass on a page wider than an upright phone: what stands under it on a second load stands where it stands on a first load, with the same room to the lower edge (Order 688, B4); beside the glass it stands in the row of the thanks and makes that row no higher (Order 688, B6)', () => {
+  it('gives that line, in the sheet read as text, a lower margin that takes back its own line, a gap over the name at least as high as that line, and no rule under data-again for any other node (Order 688, B4); beside the glass its line with its margin is reckoned no higher than the thanks with theirs (Order 688, B6); all of it is reckoned from the sheet’s numbers for a line that stays one line: nothing is laid out, and where the words stand on a second load is not measured in this test', () => {
     const sheet = CSS.replace(/@media[\s\S]*$/, '')
     const rule = /\.pre-again\{([^}]*)\}/.exec(sheet)?.[1] ?? ''
     // Its lower margin is the height of its own line: its box adds nothing to the column. (That it is one line on the
@@ -972,7 +972,7 @@ describe('the words', () => {
     expect(read('index.html').split('<!--pre:nodes-->').length).toBe(2)
   })
 
-  it('name every step in plain words, with what it works on, and none by a time (Order 689, B8)', () => {
+  it('of the steps are the ruled table, whole and in its order, and the formatter puts the season a step works on into its line; no line of the table holds a word of time or of nearness or a word of the workshop, and none is longer than 30 characters with the word summer in it: the table and the formatter are read, not which step is true of which moment of a load, and not how a line fits on a page (Order 689, B8)', () => {
     // The table as it is ruled, whole and in its order: these are words a visitor reads, so none changes unseen.
     expect(Object.entries(STEPS)).toEqual([
       ['engine', 'Starting up'],
@@ -1011,7 +1011,7 @@ describe('the words', () => {
 })
 
 describe('the steps of the measuring', () => {
-  it('tell a visitor no grade of his device: Checking your device, Bringing it to life, Setting the scene, without High, Medium or Low, while the seasons stay named (Order 688, B2, in the words of Order 689, B8)', async () => {
+  it('have no grade of the device in their words, whatever level they are told, and the loader’s source hands them none, while the seasons stay named; in a load of the loader on a model of the page, at each of three levels, the step line is read every time the test looks at the bar: no line seen holds a grade, the measuring is seen under one of its two names, and wherever the line says Bringing it to life the number beside it is 87 or more, which is seen at least once in the three loads (Order 688, B2, in the words of Order 689, B8; the threshold back by Order 693, M6)', async () => {
     expect([STEPS.probe, STEPS.frames, STEPS.settle]).toEqual(['Checking your device', 'Bringing it to life', 'Setting the scene'])
     // Whatever level such a step were told, it would not say it; and no step of the loader's has a grade word in it.
     const grade = /\b(high|medium|low|ultra|final|draft|tier|level|quality|grade|fast|slow|weak|strong)\b/i
@@ -1027,6 +1027,10 @@ describe('the steps of the measuring', () => {
     // 'Bringing it to life' is named in one place, the probe, where the first frames of the live picture are drawn.
     expect(source.split("'frames'").length).toBe(2)
     expect(source).toMatch(/case 'probe':\n[^\n]*\n\s*return stepText\(d\.bridge\.state\(\)\.auto && under\(d\) > 0 \? 'probe' : 'frames'\)/)
+    // Every share of the number but the probe's is whole by then: the line stands beside 87 of 100 or more.
+    const nearest = Math.floor(100 * (1 - WEIGHTS.probe) + 1e-9)
+    expect(nearest).toBeGreaterThanOrEqual(87)
+    const near: number[] = []
     // The seasons stay named in the steps that work on one.
     for (const step of ['shaders', 'textures', 'draws'] as const) expect(stepText(step, 'winter')).toBe(STEPS[step].replace('%s', 'Winter'))
     expect(stepText('build', 'fall')).toBe('Building Fall')
@@ -1038,6 +1042,7 @@ describe('the steps of the measuring', () => {
       const seen: string[] = []
       const note = (): void => {
         const text = w.p.doc.getElementById(ID.step)!.textContent
+        if (text === STEPS.frames) near.push(Number(w.p.doc.getElementById(ID.number)!.textContent))
         if (seen.at(-1) !== text) seen.push(text)
       }
       const look = w.look
@@ -1058,6 +1063,10 @@ describe('the steps of the measuring', () => {
       expect(seen.some((text) => text === STEPS.probe || text === STEPS.frames), `${quality}: ${seen.join(' | ')}`).toBe(true)
       for (const text of seen) expect(text, `${quality}: ${seen.join(' | ')}`).not.toMatch(grade)
     }
+    // That one line was seen, and wherever the step said it, the number beside it was 87 or more (Order 689, B8; the
+    // threshold and the line it observed are back by Order 693, M6).
+    expect(near.length).toBeGreaterThan(0)
+    for (const n of near) expect(n, near.join(' ')).toBeGreaterThanOrEqual(nearest)
   })
 })
 
@@ -2038,7 +2047,7 @@ describe('after the reveal', () => {
     expect(shadeAt(1.5)).toBeGreaterThan(0.8)
   })
 
-  it('leaves the foot of the globe as the picture has it on a wide page: the words stand beside the glass, the shade lies at the two sides, and no word and no shade lie on the foot (Order 688, B6)', () => {
+  it('has, in the sheet read as text, one shade for a wide page that is clear as far as the arc reaches, and the words in two columns that end before the arc; that no shade lies on the foot of the globe is reckoned by the gradient’s law at six points of the foot as it was measured once on the built page of 1280 by 720, and the sizes of the text and the headline are reckoned from the sheet’s numbers: no picture is compared and nothing is laid out in this test (Order 688, B6)', () => {
     const sheet = CSS.replace(/@media[\s\S]*$/, '')
     // One block for every page of three to two and wider; no page is wide and low apart.
     expect([...CSS.matchAll(/@media \(([^)]*)\)/g)].map((m) => m[1])).toEqual(['max-aspect-ratio:5/8', 'max-aspect-ratio:1/2', 'min-aspect-ratio:3/2', 'prefers-reduced-motion:reduce'])
@@ -2105,7 +2114,7 @@ describe('after the reveal', () => {
     expect(headAt(1920, 337.96)).toBeCloseTo(48.3, 9)
   })
 
-  it('sets the name, the step and the line with 100 in the size of the text on a wide page: 16px at the least on a page 1280px wide, growing with the picture, with the headline and the number the largest lines (Order 688, B7)', () => {
+  it('sets, in the sheet read as text, the name, the step and the line with 100 to the size of the text on a wide page; that size, its least on a page 1280px wide, and the headline and the number as the largest lines on 108 reckoned pages come from the sheet’s numbers and from a radius of the glass measured once on the built page: no size is read from a browser in this test (Order 688, B7)', () => {
     const sheet = CSS.replace(/@media[\s\S]*$/, '')
     const wide = /@media \(min-aspect-ratio:3\/2\)\{([\s\S]*?)\n\}/.exec(CSS)?.[1] ?? ''
     const rule = (name: string): string => new RegExp(`(?:^|\\n)${name.replace(/\./g, '\\.')}\\{([^}]*)\\}`).exec(wide)?.[1] ?? ''

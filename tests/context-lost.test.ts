@@ -1275,7 +1275,7 @@ describe('the words of a page that stays on its still', () => {
     expect(sentences).toEqual([['display: inline-block'], ['display: inline-block']])
   })
 
-  it('where the loader’s picture stands the notice is set in the foot of the page, in the loader’s ink and at least as large as its text, and not across the glass (Order 688, B3)', () => {
+  it('where a loader stands in a model of the document, showCannot writes on the notice the style of a line in the foot of the page, in the loader’s ink, with a size by a formula of its own, and asks once for a fade that begins late in the fade of the loader’s words, and for none where less motion is asked; that the size is at least the loader’s text is reckoned from the two formulas at seven page sizes, the loader’s formulas held as text of its sheet; where no loader stands, or one out of sight or on its way out, the style is the one across the page: no notice is laid out, and whether it lies over the glass or over the loader’s words is not seen in this test (Order 688, B3)', () => {
     type Pre = { hidden: boolean; dataset: { pre?: string } } | null
     const set = (pre: Pre, reduced = false) => {
       const made: Part[] = []

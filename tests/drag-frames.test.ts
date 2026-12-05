@@ -249,7 +249,7 @@ describe('a drag on the live globe, in frames', () => {
       }
     })
 
-    it(`${c.name}: the view shows 90 percent of the asked turn within 100 ms, and here within one frame`, () => {
+    it(`${c.name}: in a model of the page put together from the app’s own classes, with frames stepped at ${HZ} a second by this file’s clock, the yaw of the frame’s camera has 90 percent of the asked turn in the first frame after each move, so within 100 ms of that clock: an angle is reckoned, no picture is drawn and no time of a browser is measured`, () => {
       const { frames, asked } = dragOn(c.kind, c.width, c.height, c.speed, { together: c.together })
       let latest = 0
       for (const a of asked) {
@@ -261,7 +261,7 @@ describe('a drag on the live globe, in frames', () => {
       expect(latest).toBeLessThanOrEqual(1 / HZ + 1e-9)
     })
 
-    it(`${c.name}: the whole travel is kept, held while the pointer is down, and the view comes back to the front when it is let go`, () => {
+    it(`${c.name}: in the same model the camera’s yaw keeps the whole travel in every frame while the pointer is held; after the release it is read only that no frame passes twice the orbit’s limit and that the last frame, 6 s later on the model’s clock, is within 0.01 degrees of the front: the way back between the two is not followed`, () => {
       const { p, frames, asked, upAt } = dragOn(c.kind, c.width, c.height, c.speed, { together: c.together, hold: 1.5, after: 6 })
       // What a frame shows of the whole travel: 11.93 degrees on a page from 783 CSS pixels wide, as before B9, and on a
       // narrower one what the same law gives with its shorter way.
@@ -476,7 +476,7 @@ describe('the way of a drag on a narrow page (Order 689, B9)', () => {
     expect((0.9 * 768) / 3).toBeCloseTo(230.4, 9)
   })
 
-  it('pages from 783 CSS pixels wide turn as before, to the last digit: their width is not in the turn', () => {
+  it('on pages from 783 CSS pixels wide the factor is 1 and under that the narrow law’s; the app’s ears and a drag of the same class that is told no width give the same turn after each of 240 moves on five such pages, bit for bit, and four angles equal the ones read once on the live page at 100, 200, 300 and 400 px: both ways run through the classes of today, the code of before is not run in this test', () => {
     for (const w of [783, 784, 800, 1080, 1280, 1920, 2560, 3840]) expect(gainOn(w), `${w}`).toBe(1)
     for (const w of [782, 768, 430, 390, 320]) expect(gainOn(w), `${w}`).toBeCloseTo(FULL_WAY / (0.9 * w), 12)
     expect(gainOn(782)).toBeGreaterThan(1)
