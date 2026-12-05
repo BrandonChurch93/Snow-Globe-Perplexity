@@ -113,7 +113,8 @@ const page = (width: number, height: number, wide: () => number = () => width) =
   const frame = (dt: number) => {
     look.tick(dt)
     zoom.tick(dt, false)
-    return zoom.rig(liveRig(aspect, look.yaw, look.pitch, under, null), aspect, height, null)
+    // The side of the upright branch is the page's own, by its size in CSS pixels (Order 693, M3), written out here.
+    return zoom.rig(liveRig(aspect, look.yaw, look.pitch, under, null, width / height < FRAME.narrowAspect), aspect, height, null)
   }
   return { look, drag, zoom, stirs, hear, frame, turnOf: (px: number): number => SHOWN(aspect, TURNED(width, px)), down: () => look.held }
 }
@@ -191,7 +192,13 @@ describe('a drag on the live globe, in frames', () => {
     expect(EARS).toContain("    if (e.pointerId !== pointer) return\n    const events = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : []\n    for (const c of events.length ? events : [e]) {\n      const s = drag.move(c.clientX, c.clientY, c.timeStamp / 1000)\n      if (s) ways.stirred(s)\n    }\n")
     // The camera of a frame: the turn as the pointer left it, whole, with nothing between the two.
     expect(app).toContain('      look.tick(dt)\n')
-    expect(app).toContain('      zoom.tick(dt, session.reduced)\n      pose = zoom.pose(liveRig(aspect, look.yaw, look.pitch, under(dt), moment), aspect, app.clientHeight || window.innerHeight, moment)\n')
+    expect(app).toContain('      zoom.tick(dt, session.reduced)\n      pose = zoom.pose(liveRig(aspect, look.yaw, look.pitch, under(dt), moment, upright()), aspect, app.clientHeight || window.innerHeight, moment)\n')
+    // The side of the upright branch is the page's own, by its size in CSS pixels, in every camera the app asks for: the
+    // buffer's rounded sides do not say it (Order 693, M3).
+    expect(app).toContain("  const upright = (): boolean =>\n    playing === 'live' ? uprightOf(app.clientWidth || window.innerWidth, app.clientHeight || window.innerHeight) : painter.width / Math.max(1, painter.height) < FRAME.narrowAspect\n")
+    const cameras = app.split('\n').filter((l) => l.includes('liveRig('))
+    expect(cameras).toHaveLength(5)
+    for (const l of cameras) expect(l).toMatch(/liveRig\(.*, upright\(\)\)/)
     // Nothing else in the app writes the turn but the start of a film or of the loop, which puts it to the front.
     const writes = app.split('\n').filter((l) => /\blook\.(yaw|pitch)\s*=[^=]/.test(l))
     expect(writes.map((l) => l.trim())).toEqual(['look.yaw = 0', 'look.pitch = 0'])
@@ -500,7 +507,7 @@ describe('the way of a drag on a narrow page (Order 689, B9)', () => {
     expect(yaws[799]).toBe(LIM)
   })
 
-  it('one factor for both axes, taken at the press and held to the release: a page that changes its width in the middle of a drag does not jump', () => {
+  it('one factor for both axes, taken at the press and held to the release: the model’s width getter answers 844 in place of 390 in the middle of a drag, is asked once in that drag, and the turn goes on by the same degrees a pixel; no window is resized, no aspect changes and no frame is made in this test (a resize of the real window, at rest and in a held drag, is measured in a browser by the rows M3 of tools/promises.mjs)', () => {
     let width = 390
     let asked = 0
     const p = page(390, 844, () => {
@@ -517,7 +524,8 @@ describe('the way of a drag on a narrow page (Order 689, B9)', () => {
     expect(Math.abs(p.look.pitch)).toBeCloseTo(whole, 12)
     for (let i = 2; i <= 50; i++) p.hear({ ...base, type: 'move', clientX: 380 - i, clientY: 401, timeStamp: 1000 + i })
     expect(p.look.yaw).toBeCloseTo(50 * whole, 9)
-    // The phone is turned on its side in the middle of the drag: the page is 844 px wide now, and nothing jumps.
+    // From here on the getter answers 844, as a phone turned on its side would say: the factor of the press is held, and the
+    // turn goes on by the same degrees a pixel. The page of this model keeps its aspect and its camera is not asked.
     width = 844
     for (let i = 51; i <= 100; i++) {
       p.hear({ ...base, type: 'move', clientX: 380 - i, clientY: 401, timeStamp: 1000 + i })

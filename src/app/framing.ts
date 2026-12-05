@@ -72,7 +72,13 @@ export const baseSide = (rig: Rig): number => {
   return most
 }
 
-const clearOf = (aspect: number): number => (aspect < FRAME.narrowAspect ? FRAME.thumbShare : FRAME.clearShare)
+/** Whether a page of this width and height, in CSS pixels, is a narrow upright one: its own aspect under `narrowAspect`.
+ * That is the page's side of the branch, and the app reads it from the page, not from the buffer it draws into: the two
+ * sides of a buffer are the page's times the pixel ratio of the quality's level, rounded each for itself, so beside the
+ * branch a buffer lies over it at one level and under it at the next, while the page keeps its size. */
+export const uprightOf = (widthPx: number, heightPx: number): boolean => widthPx / heightPx < FRAME.narrowAspect
+
+const clearOf = (upright: boolean): number => (upright ? FRAME.thumbShare : FRAME.clearShare)
 
 const aimForFoot = (rig: Rig, foot: number): number => {
   const p = rig.pitchDeg * RAD
@@ -112,7 +118,7 @@ const aimForTable = (rig: Rig, aspect: number, reachMm: number): number => {
 export const roomUnder = (heightPx: number, controlsPx: number | null = null, widthPx: number | null = null): number => {
   const h = Math.max(1, heightPx)
   const bar = controlsPx === null ? Math.min(Math.max(FRAME.barShare * h, FRAME.barPx), FRAME.barMost * h) : controlsPx
-  const clear = widthPx !== null ? clearOf(widthPx / h) : FRAME.clearShare
+  const clear = widthPx !== null ? clearOf(uprightOf(widthPx, h)) : FRAME.clearShare
   return Math.min(FRAME.mostUnder, bar / h + clear)
 }
 
@@ -242,7 +248,7 @@ export const shakeSide = (rig: Rig): number => Math.max(sideOf(rig), sideOfEnds(
 
 const lowOf = (under: number): number => -1 + 2 * Math.min(Math.max(under, 0), FRAME.mostUnder)
 
-let fitted: { aspect: number; under: number; rig: Rig; far: Rig } | null = null
+let fitted: { aspect: number; under: number; upright: boolean; rig: Rig; far: Rig } | null = null
 
 /** The camera of the app: the wide camera moved back along its own axis and aimed so that the lifted glass stays under
  * the top edge, the foot stays over the controls, a wide screen holds the strokes between its sides and an upright screen
@@ -253,9 +259,10 @@ let fitted: { aspect: number; under: number; rig: Rig; far: Rig } | null = null
  * base, between the sides. On a wide screen that is where it stands at rest; on an upright one it is further.
  * Stood back it keeps the aim it rests with, raised only as far as the foot's line and the reach of the table ask. On a
  * narrow upright screen, where that aim would carry the smaller globe above the middle of the screen, it is raised until
- * the middle of the glass, at the highest moment of a shake, sits `shakeMid` down the height. */
-function fit(aspect: number, under: number): { rig: Rig; far: Rig } {
-  if (fitted && fitted.aspect === aspect && fitted.under === under) return fitted
+ * the middle of the glass, at the highest moment of a shake, sits `shakeMid` down the height.
+ * `upright` says on which side of that branch the page is; everything else is fitted to `aspect`. */
+function fit(aspect: number, under: number, upright: boolean): { rig: Rig; far: Rig } {
+  if (fitted && fitted.aspect === aspect && fitted.under === under && fitted.upright === upright) return fitted
   const wide = rigOf(MOVES.wide)
   const rig = { ...wide, yawDeg: 0 }
   const k = 2 * Math.tan((rig.fovDeg * RAD) / 2)
@@ -269,7 +276,7 @@ function fit(aspect: number, under: number): { rig: Rig; far: Rig } {
     const tall = (topOf(rig) - low) / (high - low)
     if (a >= 1) rig.aimHeightMm = Math.min(floor, wide.aimHeightMm - FRAME.underShare * k * (rig.distanceMm - wide.distanceMm))
     else {
-      const controls = low - 2 * clearOf(a)
+      const controls = low - 2 * clearOf(upright)
       for (let j = 0; j < 6; j++) {
         const e = edges(rig)
         const rise = (FRAME.overUnder * (e.foot - controls) - (1 - e.top)) / (1 + FRAME.overUnder)
@@ -291,7 +298,7 @@ function fit(aspect: number, under: number): { rig: Rig; far: Rig } {
   const mid = 1 - 2 * FRAME.shakeMid
   for (let i = 0; i < FRAME.fitPasses; i++) {
     far.aimHeightMm = rig.aimHeightMm
-    if (a < FRAME.narrowAspect && far.distanceMm > rig.distanceMm) {
+    if (upright && far.distanceMm > rig.distanceMm) {
       for (let j = 0; j < 6; j++) {
         const over = midOf(far) - mid
         if (over <= 0) break
@@ -303,7 +310,7 @@ function fit(aspect: number, under: number): { rig: Rig; far: Rig } {
     if (Math.abs(next - far.distanceMm) < 1e-7) break
     far.distanceMm = next
   }
-  fitted = { aspect, under, rig, far }
+  fitted = { aspect, under, upright, rig, far }
   return fitted
 }
 
@@ -368,18 +375,22 @@ function holdTilted(rig: Rig, low: number): void {
  * The view of an upright page so runs from one limit of the kit to the other as the turn does and comes to rest there as
  * softly as the turn; there is no stretch of the pointer's way in which the view stands while the turn still moves, and the
  * first pixel back from a stop changes the view. A page that is not upright adds nothing, as before.
+ * `upright` is the page's side of the branch where the caller has a page (`uprightOf`); without it the aspect says it.
  */
-export const ownYaw = (aspect: number, yawDeg = 0): number => {
-  if (!(aspect < FRAME.narrowAspect)) return 0
+export const ownYaw = (aspect: number, yawDeg = 0, upright = aspect < FRAME.narrowAspect): number => {
+  if (!upright) return 0
   const share = yawDeg / L.orbitYawDeg
   return FRAME.narrowYawDeg * Math.max(0, 1 - share * share)
 }
 
 /** The app's camera at one moment: the fitted camera, stood back for a shake, turned and tilted as the visitor holds it,
- * and held to the room the level view has (`holdTilted`). */
-export function liveRig(aspect: number, yawDeg = 0, pitchDeg = 0, under = 0, at: Shaking | null = null): Rig {
+ * and held to the room the level view has (`holdTilted`).
+ * `aspect` is the aspect of the picture, to which the camera is fitted. `upright` is the side of the upright branch
+ * (`narrowAspect`) on which the page is: the app hands over its page's own (`uprightOf`), so that a buffer whose rounded
+ * sides lie across the branch from its page is still drawn as that page's; a picture that has no page goes by its aspect. */
+export function liveRig(aspect: number, yawDeg = 0, pitchDeg = 0, under = 0, at: Shaking | null = null, upright = aspect < FRAME.narrowAspect): Rig {
   const base = rigOf(MOVES.wide)
-  const held = fit(aspect, under)
+  const held = fit(aspect, under, upright)
   const rig = { ...held.rig }
   const span = held.far.distanceMm - rig.distanceMm
   const back = standBack(at)
@@ -389,7 +400,7 @@ export function liveRig(aspect: number, yawDeg = 0, pitchDeg = 0, under = 0, at:
     stood = (rig.distanceMm - held.rig.distanceMm) / span
     rig.aimHeightMm += (held.far.aimHeightMm - rig.aimHeightMm) * stood
   }
-  rig.yawDeg = Math.max(-L.orbitYawDeg, Math.min(L.orbitYawDeg, base.yawDeg + ownYaw(aspect, yawDeg) + yawDeg))
+  rig.yawDeg = Math.max(-L.orbitYawDeg, Math.min(L.orbitYawDeg, base.yawDeg + ownYaw(aspect, yawDeg, upright) + yawDeg))
   const low = lowOf(under)
   rig.pitchDeg = Math.max(L.orbitPitchMinDeg, Math.min(L.orbitPitchMaxDeg, rig.pitchDeg + pitchDeg))
   if (rig.pitchDeg !== held.rig.pitchDeg) holdTilted(rig, low)

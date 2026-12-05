@@ -12,7 +12,7 @@ import { barSeconds } from '../film/timeline'
 import type { Pose } from '../scene/cameras'
 import { seasonShown } from '../shake/change'
 import { showCannot } from '../ui/cannot'
-import { FRAME, controlsPx, framingOfRig, liveRig, roomUnder } from './framing'
+import { FRAME, controlsPx, framingOfRig, liveRig, roomUnder, uprightOf } from './framing'
 import { Drag, Look, MotionShake, hearDrag, stirAxis, type Stir } from './gestures'
 import type { ContextWatch } from './lost'
 import { audioBase, audioIndex, audioShips, loadAudio, loadInterface, loadProbe } from './mounts'
@@ -296,6 +296,14 @@ export function startApp(d: AppDeps): AppBridge {
     return room
   }
 
+  // On which side of the upright branch the picture stands (src/app/framing.ts, `uprightOf`). The live picture stands on
+  // the page's own, by its size in CSS pixels as `fit` reads it. The buffer's sides are that size times the pixel ratio of
+  // the quality's level, each rounded for itself: beside the branch its aspect lies over it at one level and under it at
+  // the next, and a camera that went by it turned by `narrowYawDeg` and back as the governor changed the level, on a page
+  // nobody had resized. A film is drawn in its own shape whatever the page's: there the buffer's aspect says it, as before.
+  const upright = (): boolean =>
+    playing === 'live' ? uprightOf(app.clientWidth || window.innerWidth, app.clientHeight || window.innerHeight) : painter.width / Math.max(1, painter.height) < FRAME.narrowAspect
+
   // The still under the canvas sits where the first picture will draw the globe: the same camera, fitted to the same screen with
   // the same room under it, so the live picture comes in over a picture of itself. The room is the measured one, with or
   // without a still: the first picture is drawn with it.
@@ -308,7 +316,7 @@ export function startApp(d: AppDeps): AppBridge {
     if (!first) return
     const ratio = Math.min(window.devicePixelRatio || 1, governor.level.pixelRatioCap)
     const aspect = Math.max(2, Math.round(w * ratio)) / Math.max(2, Math.round(h * ratio))
-    first.place(framingOfRig(liveRig(aspect, 0, 0, roomUnder(h, bar, w)), w, h).globe)
+    first.place(framingOfRig(liveRig(aspect, 0, 0, roomUnder(h, bar, w), null, upright()), w, h).globe)
   }
 
   const muted = (): boolean => gone || !soundOn || playing !== 'live'
@@ -390,7 +398,7 @@ export function startApp(d: AppDeps): AppBridge {
   const stir = (s: Stir | null): void => {
     if (!s || gone || playing !== 'live') return
     const aspect = painter.width / Math.max(1, painter.height)
-    sim.stir?.(...stirAxis(s, liveRig(aspect, look.yaw, look.pitch).yawDeg))
+    sim.stir?.(...stirAxis(s, liveRig(aspect, look.yaw, look.pitch, 0, null, upright()).yawDeg))
   }
 
   const onMotion = (e: DeviceMotionEvent): void => {
@@ -540,7 +548,7 @@ export function startApp(d: AppDeps): AppBridge {
       // The wheel's share of the way to the nearest stop (src/app/zoom.ts). At none the camera is the one below, as it was.
       const aspect = painter.width / Math.max(1, painter.height)
       zoom.tick(dt, session.reduced)
-      pose = zoom.pose(liveRig(aspect, look.yaw, look.pitch, under(dt), moment), aspect, app.clientHeight || window.innerHeight, moment)
+      pose = zoom.pose(liveRig(aspect, look.yaw, look.pitch, under(dt), moment, upright()), aspect, app.clientHeight || window.innerHeight, moment)
     }
     painter.paint(pose, moment)
     // A frame that is run after the context went, before the page is told, drew nothing. It is not the picture on show, and
@@ -654,7 +662,7 @@ export function startApp(d: AppDeps): AppBridge {
       // The watch is told when the still has come: the page is not loaded again in the middle of its way.
       const w = app.clientWidth || window.innerWidth
       const h = app.clientHeight || window.innerHeight
-      d.context?.hold(zoom.home(document.getElementById('first'), () => framingOfRig(liveRig(painter.width / Math.max(1, painter.height), 0, 0, roomUnder(h, bar, w)), w, h).globe, w, h, reduce.matches))
+      d.context?.hold(zoom.home(document.getElementById('first'), () => framingOfRig(liveRig(painter.width / Math.max(1, painter.height), 0, 0, roomUnder(h, bar, w), null, upright()), w, h).globe, w, h, reduce.matches))
       delete canvas.dataset.live
       tell()
       return season
@@ -683,7 +691,7 @@ export function startApp(d: AppDeps): AppBridge {
             onFrame: (fn) => (onFrame = fn),
             graphics: () => gfx.caps.renderer,
             maths: () => card.mathsReport(gfx),
-            glass: () => card.glassReport(gfx, framingOfRig(liveRig(painter.width / Math.max(1, painter.height), look.yaw, look.pitch, under(0)), painter.width, painter.height).globe),
+            glass: () => card.glassReport(gfx, framingOfRig(liveRig(painter.width / Math.max(1, painter.height), look.yaw, look.pitch, under(0), null, upright()), painter.width, painter.height).globe),
           }),
         )
       }

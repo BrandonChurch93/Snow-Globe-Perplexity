@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
-import { FRAME, edges, livePath, liveRig, roomUnder, shakeReach, standBack, tableReach, type Shaking } from '../src/app/framing'
+import { FRAME, edges, framingOfRig, livePath, liveRig, roomUnder, shakeReach, standBack, tableReach, uprightOf, type Shaking } from '../src/app/framing'
 import { config } from '../src/config'
+import { levels } from '../src/core/quality'
 import { poseOfRig, reachOf, rigOf, type Rig } from '../src/film/moves'
 import { beatSeconds } from '../src/film/timeline'
 import { lensPlace } from '../src/globe/lens'
@@ -767,5 +768,60 @@ describe('the room behind the globe on a narrow upright screen', () => {
 
   it('leaves the turn alone on every other screen: the film\'s own', () => {
     for (const [w, h] of [[1024, 1366], [1000, 1000], [1920, 1080], [844, 390], [2560, 1080]] as const) expect(liveRig(w / h, 0, 0, roomUnder(h, null, w)).yawDeg).toBe(rigOf('hero').yawDeg)
+  })
+})
+
+describe('the side of the upright branch is the page\'s own, whatever the rounding makes of its buffer (Order 693, M3)', () => {
+  /** The buffer the app draws a page into at a pixel ratio: each side rounded for itself (`size`, src/app/painter.ts). */
+  const buffer = (w: number, h: number, ratio: number): number => Math.max(2, Math.round(w * ratio)) / Math.max(2, Math.round(h * ratio))
+  /** The pixel ratios of the levels of the quality, as a screen of ratio 2 or more is given them (src/core/quality.ts). */
+  const ratios = levels.map((l) => l.pixelRatioCap)
+  /** A page a hair under the branch, in CSS pixels: the governor takes it from one level to the next without a resize. */
+  const [w, h] = [319, 532] as const
+  const under = roomUnder(h, null, w)
+  const front = rigOf('hero').yawDeg
+
+  it('the case: a page of 319 by 532 CSS pixels lies under the branch, its buffer at the middle level of the quality lies over it', () => {
+    expect(ratios).toEqual([2, 1.5, 1])
+    expect(ratios.map((r) => [Math.round(w * r), Math.round(h * r)])).toEqual([[638, 1064], [479, 798], [319, 532]])
+    expect(ratios.map((r) => buffer(w, h, r) < FRAME.narrowAspect)).toEqual([true, false, true])
+    expect(uprightOf(w, h)).toBe(true)
+    expect(uprightOf(w + 1, h)).toBe(false)
+    // A page at the branch itself is not upright, as an aspect at it is not.
+    expect(uprightOf(3, 5)).toBe(false)
+    expect(uprightOf(390, 844)).toBe(true)
+    expect(uprightOf(1280, 720)).toBe(false)
+  })
+
+  it('on the page\'s side the camera has one yaw in all three buffers, at rest and with a turn held, and the glass stays within a tenth of a CSS pixel', () => {
+    const side = w / h < FRAME.narrowAspect
+    for (const look of [0, -14.7679, 20]) {
+      const rigs = ratios.map((r) => liveRig(buffer(w, h, r), look, 0, under, null, side))
+      const first = framingOfRig(rigs[0]!, w, h).globe
+      expect(rigs[0]!.yawDeg, `turn ${look}`).toBe(liveRig(w / h, look, 0, under).yawDeg)
+      for (const rig of rigs) {
+        expect(rig.yawDeg, `turn ${look}`).toBe(rigs[0]!.yawDeg)
+        const globe = framingOfRig(rig, w, h).globe
+        expect(Math.abs(globe.cy - first.cy), `turn ${look}`).toBeLessThan(0.1)
+        expect(Math.abs(globe.r - first.r), `turn ${look}`).toBeLessThan(0.2)
+      }
+    }
+    expect(liveRig(buffer(w, h, 1.5), 0, 0, under, null, side).yawDeg).toBe(front + FRAME.narrowYawDeg)
+  })
+
+  it('by the buffer\'s own aspect, which is how a picture without a page is fitted, the middle level turns back by FRAME.narrowYawDeg and its glass lies more than 5 CSS pixels lower: what a reader found', () => {
+    const rigs = ratios.map((r) => liveRig(buffer(w, h, r), 0, 0, under))
+    expect(rigs.map((rig) => rig.yawDeg)).toEqual([front + FRAME.narrowYawDeg, front, front + FRAME.narrowYawDeg])
+    const cy = rigs.map((rig) => framingOfRig(rig, w, h).globe.cy)
+    expect(cy[1]! - cy[0]!).toBeGreaterThan(5)
+    expect(cy[2]).toBe(cy[0])
+  })
+
+  it('a camera that is told no side takes the side of its aspect, as every camera did before', () => {
+    for (const aspect of [0.3, 390 / 844, 0.5996, FRAME.narrowAspect, 0.6003, 0.75, 1, 16 / 9, 2.37]) {
+      for (const [yaw, pitch, room] of [[0, 0, 0], [20, -3, 0.12], [-52, 6, 0.2]] as const) {
+        expect(liveRig(aspect, yaw, pitch, room), `aspect ${aspect}`).toEqual(liveRig(aspect, yaw, pitch, room, null, aspect < FRAME.narrowAspect))
+      }
+    }
   })
 })
