@@ -48,6 +48,9 @@ const SIZES = {
   season: '(max-width: 480px) calc(100vw - 30px), (max-width: 860px) calc(100vw - 50px), (max-width: 1120px) calc(50vw - 34px), 526px',
 }
 
+/** The shape of the address page A's one link may have, held on the text as it is given. */
+const PLAIN_HTTPS = /^https:\/\/[a-z0-9.-]+(:\d+)?(\/|$)/
+
 function stop(message) {
   console.error(`build: ${message}`)
   process.exit(1)
@@ -74,7 +77,12 @@ function readArgs(argv) {
     } catch {
       stop('--try-out is not an address.')
     }
-    if (address.protocol !== 'https:' || address.username || address.password || /[\s"'<>`]/.test(args['--try-out'])) stop('--try-out is a plain https address.')
+    // The text given is held to this shape, and the page gets the address as the parser read it: the link in the page
+    // is then the address that was tested, and not a text a browser might read in another way.
+    if (!PLAIN_HTTPS.test(args['--try-out']) || address.protocol !== 'https:' || address.username || address.password || /[\s"'<>`\\]/.test(args['--try-out'])) {
+      stop('--try-out is a plain https address: https://, a host in small letters, digits, dots and hyphens, a port if it has one, then a slash or nothing.')
+    }
+    args['--try-out'] = address.href
   }
   return { page: args['--page'], out: path.resolve(args['--out']), tryOut: args['--try-out'], filmA: args['--film-a'] }
 }

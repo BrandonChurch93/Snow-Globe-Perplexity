@@ -18,7 +18,7 @@ node review/build.mjs --page a --out <folder> --try-out <address> --film-a <file
 
 - `--out` names an empty folder, or one that is not there yet.
 - Page B reads only files of this repository. Its Full HD film is the Portfolio Video under `portfolio/`, byte for byte. Where that file has left the tree, the build reads the same bytes from commit `aa33b04b6042f802b33519d4979b43e7a71d7651`.
-- Page A reads one file more: `--film-a`, the delivered Full HD film, which is too large for this repository. The build stops unless that file has the SHA-256 named in `src/page-a/`. `--try-out` is the address of page A's one link.
+- Page A reads one file more: `--film-a`, the delivered Full HD film, which is too large for this repository. The build stops unless that file has the SHA-256 named in `src/page-a/`. `--try-out` is the address of page A's one link. It is held to a plain shape: `https://`, a host in small letters, digits, dots and hyphens, a port if it has one, then a slash or nothing. The page gets it as the address parser reads it, so a bare host gets its last slash.
 - Run twice, a build writes the same bytes, file for file. `MANIFEST.sha256` in the built folder lists every other file of it with its SHA-256.
 
 The built folder holds `index.html`, `page.css`, `page.js`, `fonts/`, `img/`, `film/` and `MANIFEST.sha256`. Every address in it is relative, so it works under any address that ends in a slash. No script, font or picture comes from outside, and nothing counts or follows a visitor. The head names an icon that holds its own data and is empty (`<link rel="icon" href="data:,">`). Without that line a browser asks the root of the host for `/favicon.ico` by itself, which is a request that leaves the folder.

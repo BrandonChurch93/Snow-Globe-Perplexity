@@ -65,6 +65,17 @@ function readArgs(argv) {
   for (const word of args.refuse) if (!/^[\x21-\x7e]{3,}$/.test(word)) stop('A refused word is three or more plain letters.')
   if (args.page === 'a' && !args.tryOut) stop("Page A needs --try-out, the address its one link must have.")
   if (args.page === 'b' && args.tryOut) stop('Page B has no link, so the check takes no --try-out for it.')
+  if (args.page === 'a') {
+    // The build holds the address to this shape and writes it as the parser read it. The check reads it the same way.
+    let address
+    try {
+      address = new URL(args.tryOut)
+    } catch {
+      stop('--try-out is not an address.')
+    }
+    if (!/^https:\/\/[a-z0-9.-]+(:\d+)?(\/|$)/.test(args.tryOut) || address.username || address.password) stop('--try-out is a plain https address.')
+    args.tryOut = address.href
+  }
   return args
 }
 
