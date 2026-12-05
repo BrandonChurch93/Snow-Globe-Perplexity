@@ -8,7 +8,8 @@
 // 2. No address in the page leads outside the folder, apart from the one link on page A. The head names an empty
 //    icon, so that the browser asks the root of the host for none. The films are named by the player alone. The head
 //    holds the page's policy, once and before anything is fetched, and the one style element whose sum it names.
-//    page.css, page.js, the typeface and its license are this repository's own files, each held by its SHA-256.
+//    page.css, page.js, the typeface, its license and the 720p film are this repository's own files, each held by
+//    its SHA-256.
 // 3. On page B the refused words stand in no file's bytes. Page A is not held to this: what is found is printed.
 // 4. No picture and no film carries a record of the tool that made it. Three stamps of the libraries that wrote the
 //    two Full HD films are let pass in those two files alone, and each is printed with its file and its place.
@@ -42,6 +43,7 @@ const COPIED = [
   ['page.js', 'review/src/page.js'],
   ['fonts/jost-latin-wght-normal.woff2', 'public/fonts/jost-latin-wght-normal.woff2'],
   ['fonts/OFL.txt', 'public/fonts/OFL.txt'],
+  ['film/snow-globe-seasons-720p60.mp4', 'review/src/film/snow-globe-seasons-720p60.mp4'],
 ]
 
 /** The icon line of the head and its address, which holds its own data and is empty. Check 2 holds a page to exactly this line. */
@@ -594,7 +596,7 @@ const listOf = (object) => Object.entries(object).map(([key, n]) => `${key}: ${n
       else miss(2, `${file} is not ${from} of this repository. It has SHA-256 ${facts.get(file).sha256}, and that file has ${sum}.`)
     }
   }
-  say(2, `${copied} of the ${COPIED.length} files a build copies as they are have the SHA-256 of their source in this repository: page.css and page.js of review/src, the typeface and its license of public/fonts.`)
+  say(2, `${copied} of the ${COPIED.length} files a build copies as they are have the SHA-256 of their source in this repository: page.css, page.js and the 720p film of review/src, the typeface and its license of public/fonts.`)
   const read = (file) => (facts.has(file) ? fs.readFileSync(path.join(args.dir, file), 'utf8') : '')
   const html = read('index.html')
   const js = read('page.js')
