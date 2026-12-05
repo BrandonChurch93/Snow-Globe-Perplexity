@@ -14,6 +14,7 @@
     "caps": "node tools/caps.mjs",
     "build": "node tools/assetindex.mjs && tsc --noEmit && vite build",
     "test": "vitest run",
+    "promises": "node tools/promises.mjs",
     "parts": "node tools/parts.mjs",
     "dev": "vite",
     "still": "node tools/still.mjs",
