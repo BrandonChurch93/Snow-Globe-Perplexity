@@ -694,26 +694,33 @@ describe('the words', () => {
     // The headline measures 12.42 em on the built page with the loader's face in (p689/words). Under the globe its second
     // line would cost a line of height: the lowest line stood 12.0 px over the edge at 320 by 568, where it had stood 32.0.
     const HEAD_EM = 12.42
-    const phone = CSS.slice(CSS.indexOf('@media (max-aspect-ratio:5/8){'), CSS.indexOf('@media (max-aspect-ratio:1/2){'))
-    const tall = CSS.slice(CSS.indexOf('@media (max-aspect-ratio:1/2){'), CSS.indexOf('@media (min-aspect-ratio:3/2){'))
-    expect(phone).toContain('.pre{--u:clamp(12px,3.975vw,16px);--h:min(7vw,34.5px);')
-    expect(phone).toContain('.pre-col{top:calc(var(--gy) + var(--gr) - .7em);width:calc(100% - 2em)}')
+    // The type of the words under the globe is a share of the floor under the base, and of the way to the glass's middle
+    // column at the most, so that it grows with the window's width (Order 694, F1 and F2); the headline is 1.76 of it.
+    const sheet = CSS.slice(0, CSS.indexOf('@container'))
+    expect(/\.pre\{([^}]*)\}/.exec(sheet)?.[1]).toContain(';--wu:max(12px,var(--gx)*.0795);')
+    expect(sheet).toContain('\n.pre-side>*{--u:clamp(12px,min(var(--fh)/14.6,(var(--fh) - 23.1px)/13.1),var(--wu));--h:1.76em;font-size:var(--u)}\n')
+    expect(/\.pre-head\{([^}]*)\}/.exec(sheet)?.[1]).toMatch(/;white-space:nowrap$/)
     for (const wide of [320, 360, 375, 414, 480, 600]) {
-      const u = Math.min(16, Math.max(12, 0.03975 * wide))
-      const head = Math.min(0.07 * wide, 34.5)
-      // One line, with room at both sides, and still larger than every line but the number.
-      expect(HEAD_EM * head).toBeLessThan(wide - 2 * u - 8)
+      const u = Math.max(12, 0.0795 * (wide / 2))
+      const head = 1.76 * u
+      // One line, with the loader's margin of 8 px at both sides and room beside it, and still larger than every line
+      // but the number.
+      expect(HEAD_EM * head).toBeLessThan(wide - 2 * 8 - 8)
       expect(head).toBeGreaterThan(u * 1.6)
     }
-    // Where the name and the headline stand over the globe there is room for two lines of the large size.
-    expect(tall).toMatch(/\.pre-top\{[^}]*;--h:34\.5px\}/)
+    // Where the headline stands over the globe and the room there holds two lines of the large size, it has them.
+    const over = /@container air \(min-height:5\.8em\)\{([\s\S]*?)\n\}/.exec(CSS)?.[1] ?? ''
+    expect(over).toContain('.pre-side>*{--h:min(2.226em,(var(--ah) - .21em)/2.6)}')
+    expect(over).toContain('\n.pre-head{white-space:normal}')
   })
 
   it('are all the loader says beside its number and the step at work: no percent sign, and no word that a sheet writes', () => {
     const p = page()
     const look = build(p.doc as unknown as Document)
     const texts = (look.root as unknown as El).all().filter((e) => e.children.length === 0 && e.textContent !== '')
-    expect(texts.map((e) => plain(e.textContent))).toEqual(['0', WORDS.of, stepText('engine'), WORDS.again, WORDS.name, WORDS.head, ...phrases(WORDS.body[0]).map((phrase) => `${phrase} `), WORDS.body[1], WORDS.thanks])
+    expect(texts.map((e) => plain(e.textContent))).toEqual(['0', WORDS.of, stepText('engine'), WORDS.again, WORDS.head, ...phrases(WORDS.body[0]).map((phrase) => `${phrase} `), WORDS.body[1], WORDS.thanks])
+    // The page's name is no word a visitor reads there: a reader is told it by the bar (Order 694, W1).
+    expect((look.root as unknown as El).textContent).not.toContain(WORDS.name)
     // The number and what it counts to stand in one node, over the step at work.
     const number = look.number as unknown as El
     expect(number.parent!.children.map((c) => c.textContent)).toEqual(['0', '/ 100'])
@@ -725,13 +732,15 @@ describe('the words', () => {
     const p = page()
     const root = build(p.doc as unknown as Document).root as unknown as El
     const column = root.all().find((e) => e.className === 'pre-col')!
-    expect(column.children.map((c) => c.className)).toEqual(['pre-num', 'pre-step', 'pre-again', 'pre-top', 'pre-body', 'pre-thanks'])
-    const [top, body, thanks] = column.children.slice(3) as [El, El, El]
-    // The first row is the headline, under the name of the piece.
-    expect(top.children.map((c) => [c.className, c.textContent])).toEqual([
-      ['pre-name', WORDS.name],
-      ['pre-head', headline(WORDS.head)],
-    ])
+    // Three groups, so that each can be given the room a window has for it (Order 694, F1): the live reading of the
+    // wait, the headline, and what the page says of itself.
+    expect(column.children.map((c) => c.className)).toEqual(['pre-read', 'pre-top', 'pre-say'])
+    const [reading, top, say] = column.children as [El, El, El]
+    expect(reading.children.map((c) => c.className)).toEqual(['pre-num', 'pre-step', 'pre-again'])
+    expect(say.children.map((c) => c.className)).toEqual(['pre-body', 'pre-thanks'])
+    const [body, thanks] = say.children as [El, El]
+    // The first row is the headline alone: the name of the piece is not shown (Order 694, W1).
+    expect(top.children.map((c) => [c.className, c.textContent])).toEqual([['pre-head', headline(WORDS.head)]])
     // The second row is one paragraph of the two sentences, each a node of its own; the third is a paragraph of its own.
     expect(body.tag).toBe('p')
     expect(body.children.map((c) => c.tag)).toEqual(['span', 'span'])
@@ -771,29 +780,35 @@ describe('the words', () => {
     // The sheet's own rule, for every page: every node of the paragraph is a line of its own, so the lines are these three
     // where they fit; one that does not fit is balanced in itself. Nothing forbids a line to break and nothing writes one.
     const sheet = CSS.replace(/@media[\s\S]*$/, '')
-    expect(sheet).toContain('\n.pre-body span{display:block;line-height:1.36}\n')
-    expect(sheet.match(/\.pre-body[ >]/g)).toHaveLength(1)
-    expect(/\.pre-body\{([^}]*)\}/.exec(sheet)?.[1]).not.toMatch(/white-space|nowrap/)
-    // An upright phone: each sentence and each of its phrases on lines of its own, balanced. A phrase too long for a
-    // line of a phone is so broken in itself, and no line begins in the middle of the other phrase.
-    const phone = /@media \(max-aspect-ratio:5\/8\)\{([\s\S]*?)\n\}/.exec(CSS)?.[1] ?? ''
-    expect(phone).toContain('\n.pre-body span{display:block;text-wrap:balance;line-height:1.46}\n')
-    expect(phone).not.toContain('span span')
-    // A wide page, three to two and wider, where the words stand beside the glass (Order 688, B6): the sheet's rule holds
-    // there too, so each phrase is set on lines of its own, and the column balances a phrase it cannot hold in one line.
-    // No rule of that page makes the paragraph one flow, and no page is wide and low apart.
-    const wide = /@media \(min-aspect-ratio:3\/2\)\{([\s\S]*?)\n\}/.exec(CSS)?.[1] ?? ''
+    const base = sheet.slice(0, sheet.indexOf('@container'))
+    expect(base).toContain('\n.pre-body span{display:block;line-height:1.36;text-wrap:balance}\n')
+    // No other rule of the sheet takes a phrase off its own lines: where a rule names the nodes of the paragraph again,
+    // it sets how close the lines stand, or the rows of the first sentence in a grid of two columns, and nothing else.
+    const more = [...sheet.matchAll(/\.pre-body(?: |>)span[^{]*\{([^}]*)\}/g)].map((m) => m[1]!)
+    expect(more.length).toBeGreaterThan(1)
+    for (const rule of more.slice(1)) expect(rule).toMatch(/^(line-height:[\d.]+|grid-row:1\/span 2)$/)
+    expect(/\.pre-body\{([^}]*)\}/.exec(base)?.[1]).not.toMatch(/white-space|nowrap/)
+    // An upright phone, where the headline stands over the arc and the rest under the base: each sentence and each of
+    // its phrases on lines of its own, balanced, at the leading the phone had. A phrase too long for a line of a phone
+    // is so broken in itself, and no line begins in the middle of the other phrase.
+    const phone = /@container air \(min-height:2\.2em\)\{([\s\S]*?)\n\}/.exec(CSS)?.[1] ?? ''
+    expect(phone).toContain('\n.pre-body span{line-height:1.46}\n')
+    expect(CSS).not.toContain('span span')
+    // A wide page, where the words stand beside the glass (Order 688, B6): the sheet's rule holds there too, so each
+    // phrase is set on lines of its own, and the column balances a phrase it cannot hold in one line. No rule of that
+    // page makes the paragraph one flow, and that page has no second plan in it for a window that is wide and low.
+    const wide = /@container side [^{]*\(min-width:342px\)\{([\s\S]*?)\n\}/.exec(CSS)?.[1] ?? ''
     expect(wide).not.toBe('')
     expect(wide).not.toContain('.pre-body')
     expect(/\n\.pre-col\{([^}]*)\}/.exec(wide)?.[1]).toMatch(/;text-wrap:balance$/)
-    expect(CSS).not.toContain('max-height')
+    expect(wide).not.toMatch(/@container|max-height|aspect-ratio/)
     // Its column is 0.8 of the room beside the arc and its text 0.0405 of that room: 19.75 em where no bound of the text
     // binds. The longest phrase measures 22.55 em on the built page (p689/b6), so it stands in one line only where the
     // text is held at its 21px and the column is wider than that: on a page of 1920 by 1080 (the arc's radius is 1.06 of
     // the glass's, which measures 337.96px there), and not on one of 1280 by 720 (221.26px), where the phrase is set in
     // two balanced lines and the sentences stand in four lines, each ending where a phrase ends.
-    const part = Number(/repeat\(2,calc\(var\(--w\)\*([\d.]+)\)\)/.exec(wide)?.[1])
-    const text = Number(/min\(var\(--w\)\*([\d.]+),var\(--gr\)\*[\d.]+\)/.exec(wide)?.[1])
+    const part = Number(/repeat\(2,calc\(var\(--sr\)\*([\d.]+)\)\)/.exec(wide)?.[1])
+    const text = Number(/min\(var\(--sr\)\*([\d.]+),var\(--gr\)\*[\d.]+\)/.exec(wide)?.[1])
     expect([part, text]).toEqual([0.8, 0.0405])
     expect(part / text).toBeCloseTo(19.75, 2)
     const PHRASE_EM = 22.55
@@ -801,24 +816,25 @@ describe('the words', () => {
     const em = (w: number, r: number): number => Math.min(21, Math.max(Math.min(16, Math.max(13, 0.0125 * w)), Math.min(text * room(w, r), 0.074 * r)))
     expect((part * room(1920, 337.96)) / em(1920, 337.96)).toBeGreaterThan(PHRASE_EM)
     expect((part * room(1280, 221.26)) / em(1280, 221.26)).toBeLessThan(PHRASE_EM)
-    // The room for the third line: the lines are set closer than the loader's own leading, the thanks stand nearer, and
-    // the column begins higher by what is left, so that the lowest line stands where it stood, in the loader's own em.
+    // The room for the third line: the lines are set closer than the loader's own leading and the thanks stand nearer.
+    // The column no longer begins at a fixed step over the glass's lower edge: it begins at the row the base ends at,
+    // which the page hands over, and that no line is cut by the window or meets the base is measured on the built page
+    // at every window (tools/loaderfit.mjs, the rows clip and meet of its sweep).
     const num = (rule: RegExp, text: string): number => Number(rule.exec(text)?.[1])
-    const leading = num(/font:400 var\(--u\)\/([\d.]+) /, sheet)
-    const lines3 = num(/\.pre-body span\{display:block;line-height:([\d.]+)\}/, sheet)
-    const rise = num(/\.pre-col\{[^}]*top:calc\(var\(--gy\) \+ var\(--gr\) - ([\d.]+)em\)/, sheet) - num(/\.pre-col\{top:calc\(var\(--gy\) \+ var\(--gr\) - ([\d.]+)em\)/, phone)
+    const leading = num(/font:400 16px\/([\d.]+) /, base)
+    const lines3 = num(/\.pre-body span\{display:block;line-height:([\d.]+);/, base)
     const WAS = 0.42 // the margin over the thanks, in em, before the third line (Order 688, B1)
-    const nearer = WAS - num(/\.pre-thanks\{margin-top:([\d.]+)em/, sheet)
+    const nearer = WAS - num(/\.pre-thanks\{margin-top:([\d.]+)em/, base)
     expect([leading, lines3]).toEqual([1.46, 1.36])
     expect(nearer).toBeGreaterThan(0)
-    expect(rise).toBeCloseTo(3 * lines3 - 2 * leading - nearer, 6)
-    expect(/\.pre-body\{([^}]*)\}/.exec(sheet)?.[1]).not.toContain('line-height')
-    // What that changed, the upright phone sets as it was. Beside the glass the column is laid from the top of the page
-    // and the margin over the thanks is the sheet's.
-    expect(phone).toContain('.pre-col{top:calc(var(--gy) + var(--gr) - .7em);')
-    expect(phone).toContain('.pre-thanks{margin-top:.55em}')
-    expect(wide).not.toContain('.pre-thanks')
-    expect(/\n\.pre-col\{([^}]*)\}/.exec(wide)?.[1]).toMatch(/^top:0;/)
+    expect(/\.pre-col\{([^}]*)\}/.exec(base)?.[1]).toContain(';padding-top:var(--gb);')
+    expect(/\.pre-body\{([^}]*)\}/.exec(base)?.[1]).not.toContain('line-height')
+    // What that changed, the upright phone whose headline stands over the arc sets as it was: its leading, above, and
+    // the gap over the thanks. Beside the glass the column is laid from the top of the page, and the margin over the
+    // thanks is the one it had there.
+    expect(phone).toContain('\n.pre-thanks{margin-top:.8em}')
+    expect(wide).toContain('\n.pre-thanks{margin-top:.3em}')
+    expect(/\n\.pre-col\{([^}]*)\}/.exec(wide)?.[1]).toMatch(/^left:calc\(var\(--e\) - var\(--m\)\);top:calc\(0px - var\(--m\)\);/)
   })
 
   it('says on a load the page made by itself after a loss that it is one: the owner’s line, under the step, from the first paint, and on no other load (Order 680, M3)', () => {
@@ -834,18 +850,19 @@ describe('the words', () => {
     expect(column.children.indexOf(line)).toBe(column.children.findIndex((c) => c.className === 'pre-step') + 1)
     const sheet = CSS.replace(/@media[\s\S]*$/, '')
     const rule = /\.pre-again\{([^}]*)\}/.exec(sheet)?.[1] ?? ''
-    expect(rule).toMatch(/^display:none;/)
+    expect(rule).toMatch(/^visibility:hidden;/)
     expect(rule).not.toMatch(/font-family|font:/)
     expect(rule).toContain(/\.pre-body\{[^}]*(color:[^;}]*)/.exec(sheet)![1]!)
-    // Out of sight on every load but that one, and there in every state of the loader: nothing takes it out again.
-    // Three more rules name it. One gives it its flow back on an upright phone (Order 688, B4). On a wide page, where the
-    // words stand beside the glass, one sets it at the right with the number and the step, and one gives it a margin
-    // over itself and none under (Order 688, B6).
-    expect(CSS.match(/\.pre-again/g)).toHaveLength(5)
-    expect(CSS.match(/\.pre-again\{margin:\.3em 0 -\.7em\}/g)).toHaveLength(1)
-    expect(CSS.match(/\.pre-again\{margin:\.7em 0 0\}/g)).toHaveLength(1)
+    // Out of sight on every load but that one, and there in every state of the loader: nothing takes it out again. It
+    // keeps its room on every load, so that its coming moves no other word (Order 694, F4): out of sight it is hidden
+    // and not taken out of the flow. One rule alone shows it, by the page's mark; and one alone takes it out of the
+    // flow, on every load alike, where a window is too low for every word (the order of giving way, src/loader/look.ts).
+    expect(CSS.match(/data-again/g)).toHaveLength(1)
+    expect(sheet).toContain('\n.pre[data-again] .pre-again{visibility:visible}\n')
+    expect([...CSS.matchAll(/\.pre-again\{([^}]*)\}/g)].map((m) => m[1]!).filter((r) => /display|visibility/.test(r))).toEqual([rule, 'visibility:visible', 'display:none'])
+    // On a wide page, where the words stand beside the glass, it stands at the right with the number and the step
+    // (Order 688, B6).
     expect(CSS).toContain('\n.pre-num,.pre-step,.pre-again{grid-column:2;text-align:end}\n')
-    expect(sheet).toContain('.pre[data-again] .pre-again{display:block}')
     expect(CSS).not.toMatch(/data-pre=[a-z]+\][^{]*\.pre-again/)
     // The mark is set by the page's first script, before the first paint, from what the page before wrote in front of
     // the window's name (src/app/lost.ts); the name is given back as it was. The loader's script sets none.
@@ -880,58 +897,62 @@ describe('the words', () => {
   it('gives that line no room where the words stand under the glass on a page wider than an upright phone: what stands under it on a second load stands where it stands on a first load, with the same room to the lower edge (Order 688, B4); beside the glass it stands in the row of the thanks and makes that row no higher (Order 688, B6)', () => {
     const sheet = CSS.replace(/@media[\s\S]*$/, '')
     const rule = /\.pre-again\{([^}]*)\}/.exec(sheet)?.[1] ?? ''
-    // Its lower margin is the height of its own line: its box adds nothing to the column. (That it is one line on the
-    // built page is measured there; the sheet has a bar of bytes, below, and spends none on a rule against a break.)
+    // Its margins take back the height of its own line: its box adds nothing to the column. (That it is one line on the
+    // built page is measured there.) It keeps that box on every load and is only hidden on a first one (Order 694, F4).
     const line = Number(/line-height:([\d.]+)/.exec(rule)?.[1])
     expect(line).toBeGreaterThan(1)
-    expect(rule).toContain(`margin:0 0 -${line}em`)
-    // It stands in the gap between the step and the name, which is at least as high as its line, in the loader's own em.
+    const [up, down] = (/margin:([\d.]+)em 0 -([\d.]+)em/.exec(rule) ?? []).slice(1).map(Number) as [number, number]
+    expect(down).toBeCloseTo(up + line, 9)
+    expect(rule).toMatch(/^visibility:hidden;/)
+    expect(rule).not.toContain('display')
+    // It stands in the gap between the step and the headline, which is at least as high as its line with the margin
+    // over it, in the loader's own em.
     const size = Number(/font-size:max\(([\d.]+)em/.exec(rule)?.[1])
-    const name = /\.pre-name\{([^}]*)\}/.exec(sheet)?.[1] ?? ''
-    const gap = Number(/margin-top:([\d.]+)em/.exec(name)?.[1]) * Number(/font-size:([\d.]+)em/.exec(name)?.[1])
+    const gap = Number(/\n\.pre-top\{margin-top:([\d.]+)em\}/.exec(sheet)?.[1])
     expect(line * size).toBeGreaterThan(1)
-    expect(gap).toBeGreaterThanOrEqual(line * size)
+    expect(gap).toBeGreaterThanOrEqual((up + line) * size)
     // And no rule moves the column, or anything in it but the line, on such a load.
     expect(CSS).not.toMatch(/data-again\][^{]*\.pre-(?!again)/)
-    // Beside the glass (Order 688, B6) the line stands at the right, in the third row, where the thanks stand at the
-    // left. With the margin over it, it is no higher than the thanks with theirs where its letters are 0.82 of the text
-    // (from a text of 14.7px; under that they are held at 12px and the row is half a px higher, measured on the built
-    // page): the row does not grow, so what stands at the left stands where it stands on a first load.
-    const wide = /@media \(min-aspect-ratio:3\/2\)\{([\s\S]*?)\n\}/.exec(CSS)?.[1] ?? ''
+    // Beside the glass the line stands at the right, right under the step (Order 694, W3): in the step's own row of the
+    // grid, under a margin that is the step's margin and line and more, so the two never meet. That row is the row of
+    // the sentences at the left, which is higher than both, so the row does not grow. That its coming moves no word,
+    // there and at every window, is measured on the built page (tools/loaderfit.mjs, the row moved of its sweep).
+    const wide = /@container side [^{]*\(min-width:342px\)\{([\s\S]*?)\n\}/.exec(CSS)?.[1] ?? ''
+    expect(wide).toContain('\n.pre-step,.pre-again{grid-row:2;align-self:start}\n')
     const over = Number(/\n\.pre-again\{margin:([\d.]+)em 0 0\}/.exec(wide)?.[1])
-    const leading = Number(/font:400 var\(--u\)\/([\d.]+) /.exec(sheet)?.[1])
-    const thanks = Number(/\.pre-thanks\{margin-top:([\d.]+)em/.exec(sheet)?.[1])
-    expect(over).toBeGreaterThan(0)
-    expect(leading).toBeGreaterThan(1)
-    expect(size * (line + over)).toBeLessThanOrEqual(leading + thanks)
+    const step = /\.pre-step\{margin-top:([\d.]+)em;[^}]*;line-height:([\d.]+);/.exec(sheet)?.slice(1).map(Number) ?? []
+    expect(step).toHaveLength(2)
+    expect(over * size).toBeGreaterThanOrEqual(step[0]! + step[1]!)
   })
 
   it('gives the number, the step and the name calm ground: a soft fall-off in the veil where they stand before the base, the column under the base on an upright phone, and a name that is not faint (Order 680, M5)', () => {
     const sheet = CSS.replace(/@media[\s\S]*$/, '')
-    // (a) A layer of the veil and no node: no box and no line. It is dense where the letters stand and ends in nothing,
-    // by stops that each stand at a place of their own and never rise.
-    const fall = /--fall:(radial-gradient\([^;]*\));/.exec(sheet)?.[1] ?? ''
-    expect(fall).toMatch(/^radial-gradient\(ellipse calc\(var\(--gr\)\*[\d.]+\) calc\(var\(--gr\)\*[\d.]+\) at var\(--gx\) calc\(var\(--gy\) \+ var\(--gr\)\*[\d.]+\),/)
-    const stops = [...fall.matchAll(/\/([.\d]+)\) (\d+)/g)].map((m) => ({ ink: Number(m[1]), at: Number(m[2]) }))
-    expect(stops.length).toBeGreaterThanOrEqual(5)
-    expect(stops[0]).toEqual({ ink: stops[0]!.ink, at: 0 })
-    expect(stops[0]!.ink).toBeGreaterThanOrEqual(0.9)
-    expect(stops.at(-1)).toEqual({ ink: 0, at: 100 })
+    const base = sheet.slice(0, sheet.indexOf('@container'))
+    // (a) A layer of the veil and no node: no box and no line. The number and the step no longer stand before the base
+    // (Order 694, F1): they stand under the row the base ends at, and the shade begins at that row, at nothing, and
+    // grows downwards by stops that each stand at a place of their own and never fall. No shade lies on the base.
+    const veil = /\.pre-veil\{([^}]*)\}/.exec(base)?.[1] ?? ''
+    const fall = /background:(linear-gradient\([^;]*\));/.exec(veil)?.[1] ?? ''
+    const stops = [...fall.matchAll(/\/([.\d]+)\) (?:var\(--gb\)|calc\(var\(--gb\) \+ var\(--m\)\*([\d.]+)\))/g)].map((m) => ({ ink: Number(m[1]), at: Number(m[2] ?? 0) }))
+    expect(stops.length).toBeGreaterThanOrEqual(3)
+    expect(stops[0]).toEqual({ ink: 0, at: 0 })
+    expect(stops.at(-1)!.ink).toBeGreaterThanOrEqual(0.8)
     for (let i = 1; i < stops.length; i++) {
       expect(stops[i]!.at).toBeGreaterThan(stops[i - 1]!.at)
-      expect(stops[i]!.ink).toBeLessThanOrEqual(stops[i - 1]!.ink)
+      expect(stops[i]!.ink).toBeGreaterThan(stops[i - 1]!.ink)
     }
-    const veil = /\.pre-veil\{([^}]*)\}/.exec(sheet)?.[1] ?? ''
-    expect(veil).toContain('background:var(--fall),radial-gradient(')
+    expect(fall.split('gradient(').length).toBe(2)
     expect(veil).not.toMatch(/border|outline|box-shadow/)
     expect(loaderHtml().match(/<div class="pre-veil"><\/div>/g)).toHaveLength(1)
-    // (b) An upright phone: the column begins under the base, which ends 1.35 radii under the middle of the globe
-    // (measured in the pictures), and no fall-off is laid there: the base is whole.
-    const tall = /@media \(max-aspect-ratio:1\/2\)\{([\s\S]*?)\n\}/.exec(CSS)?.[1] ?? ''
-    expect(Number(/\.pre-col\{top:calc\(var\(--gy\) \+ var\(--gr\)\*([\d.]+)\)\}/.exec(tall)?.[1])).toBeGreaterThan(1.4)
-    expect(/\.pre-veil\{([^}]*)\}/.exec(tall)?.[1]).toMatch(/^background:var\(--low\),linear-gradient\(/)
-    // (c) The name is set in the ink of the words at four fifths of it or more.
-    expect(Number(/\.pre-name\{[^}]*color:rgb\([\d ]+\/([.\d]+)\)/.exec(sheet)?.[1])).toBeGreaterThanOrEqual(0.8)
+    // (b) At every window the column begins under the base: at the row its foot ends at, which the page's first script
+    // reads from the still it places and hands over with the glass (index.html). No fall-off is laid about the base in
+    // any plan: the base is whole.
+    expect(/\.pre-col\{([^}]*)\}/.exec(base)?.[1]).toContain(';padding-top:var(--gb);')
+    expect(read('index.html')).toContain("(s ? ';--gb:' + (g.cy + ((s[7] - s[3]) * g.r) / s[4]) + 'px' : '')")
+    expect(CSS).not.toMatch(/--fall|--low|ellipse/)
+    // (c) The name is not set at all any more: it is not shown (Order 694, W1).
+    expect(CSS).not.toContain('pre-name')
+    expect(loaderHtml()).not.toContain(`>${WORDS.name}<`)
   })
 
   it('binds the first word of a sentence and each short word to the word after it, and changes no letter', () => {
@@ -1527,8 +1548,10 @@ describe('a load behind the loader', () => {
     expect(bar.getAttribute('aria-valuemin')).toBe('0')
     expect(bar.getAttribute('aria-valuemax')).toBe('100')
     expect(bar.getAttribute('aria-valuenow')).toBe('0')
-    const name = p.doc.getElementById(bar.getAttribute('aria-labelledby')!)
-    expect(name?.textContent).toBe(WORDS.name)
+    // The loader has one name, the page's, and the bar itself carries it: no node shows it and none is pointed at
+    // (Order 694, W1).
+    expect(bar.getAttribute('aria-label')).toBe(WORDS.name)
+    expect(bar.getAttribute('aria-labelledby')).toBeNull()
     // What the eye reads of the number is hidden from a reader, who is told by the bar.
     expect(p.doc.getElementById(ID.number)!.parent!.getAttribute('aria-hidden')).toBe('true')
     // Every way in is stopped while it is up.
@@ -1975,81 +1998,99 @@ describe('after the reveal', () => {
     const base = /\.pre\{([^}]*)\}/.exec(sheet)?.[1] ?? ''
     expect(base).toContain(`'${FACE}','Jost',`)
     expect(FACE).toBe('Jost Pre')
-    // The arc and the column are both laid from the glass the page's first script measures (--gx, --gy, --gr).
-    expect(/\.pre-ring\{([^}]*)\}/.exec(sheet)?.[1]).toMatch(/left:calc\(var\(--gx\) - var\(--ring\)\);top:calc\(var\(--gy\) - var\(--ring\)\)/)
-    expect(/\.pre-col\{([^}]*)\}/.exec(sheet)?.[1]).toMatch(/left:var\(--gx\);top:calc\(var\(--gy\) \+ var\(--gr\)/)
-    // Four sizes, in a clear order: the number, the headline, the text, and the two small spaced lines.
-    const size = (name: string): number => Number(new RegExp(`\\.${name}\\{[^}]*font-size:([0-9.]+)em`).exec(sheet)?.[1] ?? '1')
-    expect([size('pre-num'), size('pre-body'), size('pre-thanks'), size('pre-step'), size('pre-name')]).toEqual([2.5, 1, 1, 0.75, 0.75])
-    // The text is 16 to 17 px where the glass is as large as on a screen of 1280 x 720 (a radius of 221 px), never
-    // under 16 px and never over 21 px; the small lines are three quarters of it, so at least 12 px.
-    const unit = /--u:clamp\(([0-9.]+)px,calc\(var\(--gr\)\*([0-9.]+)\),([0-9.]+)px\)/.exec(base)
+    // The arc and the column are both laid from the glass the page's first script measures (--gx, --gy, --gr), and the
+    // column from the row the base ends at as well (--gb): the arc about the glass's middle, the column from the
+    // window's upper left corner down over the floor under that row. Both stand in a box that begins one margin in.
+    expect(/\.pre-ring\{([^}]*)\}/.exec(sheet)?.[1]).toMatch(/left:calc\(var\(--gx\) - var\(--ring\) - var\(--m\)\);top:calc\(var\(--gy\) - var\(--ring\) - var\(--m\)\)/)
+    expect(/\.pre-col\{([^}]*)\}/.exec(sheet)?.[1]).toMatch(/left:0;top:0;width:var\(--fw\);height:calc\(var\(--gb\) \+ var\(--fh\)\);.*;padding-top:var\(--gb\);/)
+    expect(base).toMatch(/;--sw:calc\(var\(--gx\) - var\(--ring\) - var\(--m\)\*2\);--ah:calc\(var\(--gy\) - var\(--ring\) - var\(--m\)\*2\);/)
+    // Four sizes, in a clear order: the number, the headline, the text, and the small spaced line of the step.
+    const size = (name: string): number => Number(new RegExp(`\\.${name}\\{[^}]*font-size:(?:max\\()?([0-9.]+)em`).exec(sheet)?.[1] ?? '1')
+    expect([size('pre-num'), size('pre-body'), size('pre-thanks'), size('pre-step')]).toEqual([2.5, 1, 1, 0.78])
+    // No letter is under 12 px (Order 694, F2): every measure of the text begins at 12 px or more, and the small line,
+    // which is a share of the text, is held at 12 px itself.
+    const floors = [...sheet.matchAll(/--u:clamp\((?:clamp\()?(\d+)px/g)].map((m) => Number(m[1]))
+    expect(floors.length).toBeGreaterThan(3)
+    for (const px of floors) expect(px).toBeGreaterThanOrEqual(12)
+    expect(/\.pre-step\{([^}]*)\}/.exec(sheet)?.[1]).toContain(';font-size:max(.78em,12px);')
+    // Beside the glass of a wide page the text is 16 to 17 px where the glass is as large as on a screen of 1280 x 720
+    // (a radius of 221 px), never under 16 px there and never over 21 px.
+    const unit = /--u:clamp\(clamp\(13px,var\(--gx\)\*\.025,([0-9.]+)px\),min\(var\(--sr\)\*\.0405,var\(--gr\)\*([0-9.]+)\),([0-9.]+)px\)/.exec(sheet)
     expect(unit?.slice(1).map(Number)).toEqual([16, 0.074, 21])
-    const at = (r: number): number => Math.min(21, Math.max(16, r * 0.074))
+    const at = (r: number): number => Math.min(21, Math.max(16, Math.min(r * 0.074, (640 - 1.06 * r) * 0.0405)))
     expect(at(221.2)).toBeGreaterThanOrEqual(16)
     expect(at(221.2)).toBeLessThanOrEqual(17)
-    expect(at(221.2) * 0.75).toBeGreaterThanOrEqual(12)
-    expect(at(338) * 0.75).toBeCloseTo(15.75, 6)
-    // The headline keeps the size it had: 34.6 px at that glass, 48.3 px at the largest, by a measure of its own.
-    const head = /--h:clamp\(([0-9.]+)px,calc\(var\(--gr\)\*([0-9.]+)\),([0-9.]+)px\)/.exec(base)
-    expect(head?.slice(1).map(Number)).toEqual([34.5, 0.1564, 48.3])
-    expect(221.2 * 0.1564).toBeCloseTo(34.6, 1)
+    // The headline keeps the size it had there: 34.7 px at that glass, by a measure of the room beside the arc, and
+    // 2.3 of the text at the most, which is 48.3 px at the largest.
+    const head = /--h:clamp\(([0-9.]+)px,var\(--sr\)\*([0-9.]+),([0-9.]+)em\)/.exec(sheet)
+    expect(head?.slice(1).map(Number)).toEqual([17, 0.0857, 2.3])
+    expect((640 - 1.06 * 221.2) * 0.0857).toBeCloseTo(34.75, 1)
+    expect(21 * 2.3).toBeCloseTo(48.3, 9)
     expect(/\.pre-head\{([^}]*)\}/.exec(sheet)?.[1]).toContain('font-size:var(--h)')
     // The number leads: it is the largest and no thinner than the headline.
     const weight = (name: string): number => Number(new RegExp(`\\.${name}\\{[^}]*font-weight:([0-9]+)`).exec(sheet)?.[1] ?? '400')
-    expect(at(221.2) * size('pre-num')).toBeGreaterThan(34.6)
+    expect(at(221.2) * size('pre-num')).toBeGreaterThan(34.75)
     expect(weight('pre-num')).toBe(weight('pre-head'))
   })
 
   it('dims no more than what stands under its words: the glass, what is beside it and what is over it stay as the still is', () => {
     const sheet = CSS.replace(/@media[\s\S]*$/, '')
-    const veil = /\.pre-veil\{([^}]*)\}/.exec(sheet)?.[1] ?? ''
-    // One shade, an ellipse that lies under the glass: its middle is below the glass and it ends before the glass's middle.
+    const base = sheet.slice(0, sheet.indexOf('@container'))
+    const veil = /\.pre-veil\{([^}]*)\}/.exec(base)?.[1] ?? ''
+    // One shade where the words stand under the globe: it begins at the row the base ends at, at nothing, and grows
+    // downwards. So the glass, what is beside it and what is over it stay as the still is, and the base too (Order
+    // 694, F1).
     expect(veil.split('gradient(').length).toBe(2)
-    const shade = /radial-gradient\(ellipse calc\(var\(--gr\)\*([0-9.]+)\) calc\(var\(--gr\)\*([0-9.]+)\) at var\(--gx\) calc\(var\(--gy\) \+ var\(--gr\)\*([0-9.]+)\)/.exec(veil)
+    const shade = /background:linear-gradient\(rgb\(7 8 10\/0\) var\(--gb\),rgb\(7 8 10\/([0-9.]+)\) calc\(var\(--gb\) \+ var\(--m\)\*([0-9.]+)\),rgb\(7 8 10\/([0-9.]+)\) calc\(var\(--gb\) \+ var\(--m\)\*([0-9.]+)\)\);/.exec(veil)
     expect(shade).not.toBeNull()
-    const [, , high, middle] = shade!.map(Number) as [number, number, number, number]
-    // Its upper edge, in radii of the glass under the glass's middle: under the middle, so that the glass is not dimmed.
-    expect(middle - high).toBeGreaterThan(0.5)
-    expect(middle - high).toBeLessThan(1)
-    // It ends in nothing, and where the foot of the globe stands (about one radius under the middle) it is under a
-    // half: the outline of the foot shows.
-    expect(veil).toMatch(/rgb\(7 8 10\/0\) 100%\)/)
-    const stops = [...veil.matchAll(/rgb\(7 8 10\/([0-9.]+)\) ([0-9]+)%/g)].map((m) => [Number(m[2]) / 100, Number(m[1])] as [number, number])
-    stops.unshift([0, Number(/rgb\(7 8 10\/([0-9.]+)\) 0,/.exec(veil)?.[1])])
-    const shadeAt = (radii: number): number => {
-      const t = (middle - radii) / high
-      for (let i = 1; i < stops.length; i++) {
-        const [t0, v0] = stops[i - 1]!
-        const [t1, v1] = stops[i]!
-        if (t <= t1) return v0 + ((v1 - v0) * (t - t0)) / (t1 - t0)
-      }
-      return 0
-    }
-    expect(shadeAt(0.8)).toBeLessThan(0.3)
-    expect(shadeAt(1)).toBeLessThan(0.62)
+    const [, v1, m1, v2, m2] = shade!.map(Number) as [number, number, number, number, number]
+    // Its depth, by the gradient's own law, so many margins under that row (a margin is 8 px at the least).
+    const shadeAt = (margins: number): number => (margins <= 0 ? 0 : margins <= m1 ? (v1 * margins) / m1 : margins <= m2 ? v1 + ((v2 - v1) * (margins - m1)) / (m2 - m1) : v2)
+    // On the base and over it there is none, and one margin under the row it is under a third: the foot's outline shows.
+    expect(shadeAt(-1)).toBe(0)
+    expect(shadeAt(0)).toBe(0)
+    expect(shadeAt(1)).toBeLessThan(0.3)
     // Under the words it is deep enough to read them on any still.
-    expect(shadeAt(1.5)).toBeGreaterThan(0.8)
+    expect(shadeAt(2.5)).toBeGreaterThan(0.6)
+    expect(shadeAt(6)).toBeGreaterThan(0.8)
+    // Every other veil of the sheet is made of that shade and of three more, each clear where the globe stands: one over
+    // the arc that ends at the arc's top, two upright bands that are clear from one edge of the arc to the other, and
+    // the two sides of a wide page, clear as far from the glass's middle as the arc reaches. That no shade lies on the
+    // glass or the base is measured on the picture (tools/loaderfit.mjs, the row shade of its sweep).
+    const UNDER = /^linear-gradient\(rgb\(7 8 10\/0\) var\(--gb\),/
+    const OVER = /^linear-gradient\(rgb\(7 8 10\/[.\d]+\) 0,.*,rgb\(7 8 10\/0\) calc\(var\(--gy\) - var\(--ring\)\)\)$/
+    const BANDS = /^linear-gradient\(90deg,rgb\(7 8 10\/[.\d]+\) calc\(var\(--gx\) - var\(--ring\)\*1\.3\),transparent calc\(var\(--gx\) - var\(--ring\)\),transparent calc\(var\(--gx\) \+ var\(--ring\)\),/
+    const SIDES = /^radial-gradient\(.* at var\(--gx\) 50%,transparent var\(--ring\),/
+    const layers = [...sheet.matchAll(/\.pre-veil\{background:([^}]*)\}/g)].flatMap((m) => m[1]!.split(/,(?=linear-gradient|radial-gradient)/))
+    expect(layers.length).toBeGreaterThan(4)
+    for (const layer of layers) expect([UNDER, OVER, BANDS, SIDES].some((kind) => kind.test(layer)), layer).toBe(true)
   })
 
   it('leaves the foot of the globe as the picture has it on a wide page: the words stand beside the glass, the shade lies at the two sides, and no word and no shade lie on the foot (Order 688, B6)', () => {
     const sheet = CSS.replace(/@media[\s\S]*$/, '')
-    // One block for every page of three to two and wider; no page is wide and low apart.
-    expect([...CSS.matchAll(/@media \(([^)]*)\)/g)].map((m) => m[1])).toEqual(['max-aspect-ratio:5/8', 'max-aspect-ratio:1/2', 'min-aspect-ratio:3/2', 'prefers-reduced-motion:reduce'])
-    const wide = /@media \(min-aspect-ratio:3\/2\)\{([\s\S]*?)\n\}/.exec(CSS)?.[1] ?? ''
-    const rule = (name: string): string => new RegExp(`(?:^|\\n)${name.replace(/\./g, '\\.')}\\{([^}]*)\\}`).exec(wide)?.[1] ?? ''
+    // No block of the sheet asks for the shape of the window any more (Order 694, F1): the one block of a wide page asks
+    // for the room beside the arc, and has no second plan in it for a page that is wide and low.
+    expect([...CSS.matchAll(/@media \(([^)]*)\)/g)].map((m) => m[1])).toEqual(['prefers-reduced-motion:reduce'])
+    const wide = /@container side [^{]*\(min-width:342px\)\{([\s\S]*?)\n\}/.exec(CSS)?.[1] ?? ''
+    expect(wide).not.toMatch(/@container|max-height|aspect-ratio/)
+    const rule = (name: string): string => new RegExp(`(?:^|\\n)${name.replace(/[.*>]/g, '\\$&')}\\{([^}]*)\\}`).exec(wide)?.[1] ?? ''
     // The measure of that page is the room beside the arc, from the arc's edge to the page's edge; the arc's radius is
     // 1.06 of the glass's.
     expect(sheet).toContain('--ring:calc(var(--gr)*1.06)')
-    expect(rule('.pre')).toMatch(/^--w:calc\(var\(--gx\) - var\(--ring\)\);/)
-    // THE SHADE: one gradient, and not the fall-off that lies on the foot where the words stand under the glass. It is an
-    // ellipse half the page wide and three pages high about the page's middle, so across the page it is all but two
-    // upright bands: clear as far from the middle as the arc reaches, and whole from 1.3 of that.
+    expect(rule('.pre-side>*')).toMatch(/^--sr:calc\(var\(--gx\) - var\(--ring\)\);/)
+    // THE SHADE: one gradient, and not the shade that lies under the base where the words stand under the globe. It is an
+    // ellipse half the page wide and three pages high about the glass's middle column and the page's middle row, so
+    // across the page it is all but two upright bands: clear as far from the middle as the arc reaches, and whole from
+    // 1.3 of that. On a page wider than sixteen to nine it is higher than three pages, the more the wider the page is,
+    // so that its curve does not bend into the arc there.
     const veil = rule('.pre-veil')
-    expect(veil).not.toContain('var(--fall)')
-    expect(veil.replace('var(--ring)', '').replace('var(--ring)', '')).not.toContain('var(')
-    const shade = /^background:radial-gradient\(([\d.]+)% ([\d.]+)% at 50%,transparent var\(--ring\),rgb\(7 8 10\/([\d.]+)\) calc\(var\(--ring\)\*([\d.]+)\)\)$/.exec(veil)
-    expect(shade?.slice(1).map(Number)).toEqual([50, 300, 0.88, 1.3])
+    expect(veil.split('gradient(').length).toBe(2)
+    expect(veil).not.toContain('var(--gb)')
+    const shade = /^background:radial-gradient\(calc\(var\(--fw\)\/2 \+ var\(--m\)\) max\(([\d.]+)vh,var\(--gx\)\*([\d.]+) - ([\d.]+)vh\) at var\(--gx\) 50%,transparent var\(--ring\),rgb\(7 8 10\/([\d.]+)\) calc\(var\(--ring\)\*([\d.]+)\)\)$/.exec(veil)
+    expect(shade?.slice(1).map(Number)).toEqual([300, 33.75, 2700, 0.88, 1.3])
+    const high = (w: number, h: number): number => Math.max(3 * h, (w / 2) * 33.75 - 27 * h)
+    for (const [w, h] of [[1280, 720], [1920, 1080], [1280, 800], [1024, 768]] as const) expect(high(w, h), `${w} by ${h}`).toBe(3 * h)
+    expect(high(1280, 549)).toBeGreaterThan(3 * 549)
     // By the gradient's own law, on the page of 1280 by 720 as measured (p689/b6): the arc's radius is 234.53px; the foot
     // of the globe stands from 428px to 852px across and from 400px down to 566px, its reflection under it.
     const shadeAt = (x: number, y: number, w: number, h: number, ring: number): number => {
@@ -2064,28 +2105,31 @@ describe('after the reveal', () => {
     // THE WORDS: the column is a grid of two columns, each 0.8 of the room beside the arc, set to the two ends of a box
     // that leaves 0.12 of that room at each edge of the page (or the safe area of a phone lying on its side, where that
     // is more). So each column ends 0.08 of the room before the arc, and none lies between the arc's two edges, where
-    // the foot stands. The box is laid from the middle of the glass, by the sheet's own rule, and from the top of the
-    // page down to twice the height of the glass's middle, with its rows in the middle of it: about the glass's middle.
+    // the foot stands. The box is laid from the page's own edges (the box it stands in begins a margin in, which it
+    // takes back), from the top of the page down to twice the height of the glass's middle, with its rows in the middle
+    // of it: about the glass's middle.
+    expect(rule('.pre-side>*')).toContain(';--e:max(var(--sr)*.12,env(safe-area-inset-left));')
     const col = rule('.pre-col')
-    expect(col).toBe('top:0;width:calc(100% - 2*max(var(--w)*.12,env(safe-area-inset-left)));height:max(var(--gy)*2,300px);display:grid;grid:auto-flow dense/repeat(2,calc(var(--w)*.8));place-content:center space-between;text-wrap:balance')
+    expect(col).toBe('left:calc(var(--e) - var(--m));top:calc(0px - var(--m));width:calc(var(--fw) + var(--m)*2 - var(--e)*2);height:max(var(--gy)*2,300px);padding:0;display:grid;grid:auto-flow dense/repeat(2,calc(var(--sr)*.8));place-content:center space-between;text-align:left;text-wrap:balance')
     expect(0.12 + 0.8).toBeLessThan(1)
-    expect(/\.pre-col\{([^}]*)\}/.exec(sheet)?.[1]).toMatch(/left:var\(--gx\);.*;transform:translateX\(-50%\);/)
     // At the right stand the number, the step at work and the line of a second load, each ending at the right; at the
-    // left, in the order of the page, the name with the headline, the sentences and the thanks (the order of the nodes
-    // is held by the test of the three rows, above). The number ends where its row ends. The step may turn where its
-    // column is narrower than its line, as on a phone lying on its side: it does not run under the glass.
+    // left, in the order of the page, the headline, the sentences and the thanks (the order of the nodes is held by the
+    // test of the three rows, above). The number ends where its row ends. The step stands on one line (Order 694, W4):
+    // it may reach into the 0.08 of the room that its column leaves before the arc, a margin short of the arc's light,
+    // and where its widest line is wider than that, its letters are as much smaller. It does not run under the glass.
     expect(wide).toContain('\n.pre-num,.pre-step,.pre-again{grid-column:2;text-align:end}\n')
     expect(rule('.pre-num')).toBe('place-self:end;padding:0')
-    expect(rule('.pre-step')).toMatch(/^white-space:normal;padding:0(;|$)/)
-    expect(rule('.pre-name')).toMatch(/^margin:0;padding:0(;|$)/)
-    expect(rule('.pre')).toMatch(/;text-align:left$/)
+    expect(/\.pre-step\{([^}]*)\}/.exec(sheet)?.[1]).toContain(';white-space:nowrap;')
+    expect(rule('.pre-step')).toBe('margin-left:calc(var(--m) - var(--sr)*.08);padding:0;font-size:min(1em,(var(--sr)*.88 - var(--m) - var(--u)*.21)/20.5);letter-spacing:.08em')
+    expect(wide).not.toContain('pre-name')
     // THE SIZES: the text is 0.0405 of the room beside the arc, so that a column holds 19.75 em of it, and no larger than
-    // where the words stand under the glass (0.074 of the radius, 21px at the most); its least is 1.25vw between 13px and
-    // 16px, which is 16px from a page 1280px wide. The headline is 0.0857 of the room, 17px at the least and 2.3 of the
-    // text at the most: 48.3px where the text is 21px, as it was. So the number, 2.5 of the text, is the largest line.
-    const unit = /--u:clamp\(clamp\(([\d.]+)px,([\d.]+)vw,([\d.]+)px\),min\(var\(--w\)\*([\d.]+),var\(--gr\)\*([\d.]+)\),([\d.]+)px\);/.exec(rule('.pre'))
-    expect(unit?.slice(1).map(Number)).toEqual([13, 1.25, 16, 0.0405, 0.074, 21])
-    const head = /--h:clamp\(([\d.]+)px,var\(--w\)\*([\d.]+),var\(--u\)\*([\d.]+)\);/.exec(rule('.pre'))
+    // 0.074 of the glass's radius, 21px at the most; its least is 0.025 of the way to the glass's middle column (1.25
+    // hundredths of the page's width) between 13px and 16px, which is 16px from a page 1280px wide. The headline is
+    // 0.0857 of the room, 17px at the least and 2.3 of the text at the most: 48.3px where the text is 21px, as it was.
+    // So the number, 2.5 of the text, is the largest line.
+    const unit = /;--u:clamp\(clamp\(([\d.]+)px,var\(--gx\)\*([\d.]+),([\d.]+)px\),min\(var\(--sr\)\*([\d.]+),var\(--gr\)\*([\d.]+)\),([\d.]+)px\);/.exec(rule('.pre-side>*'))
+    expect(unit?.slice(1).map(Number)).toEqual([13, 0.025, 16, 0.0405, 0.074, 21])
+    const head = /;--h:clamp\(([\d.]+)px,var\(--sr\)\*([\d.]+),([\d.]+)em\)$/.exec(rule('.pre-side>*'))
     expect(head?.slice(1).map(Number)).toEqual([17, 0.0857, 2.3])
     expect(0.8 / 0.0405).toBeCloseTo(19.75, 2)
     expect(21 * 2.3).toBeCloseTo(48.3, 9)
@@ -2101,23 +2145,25 @@ describe('after the reveal', () => {
 
   it('sets the name, the step and the line with 100 in the size of the text on a wide page: 16px at the least on a page 1280px wide, growing with the picture, with the headline and the number the largest lines (Order 688, B7)', () => {
     const sheet = CSS.replace(/@media[\s\S]*$/, '')
-    const wide = /@media \(min-aspect-ratio:3\/2\)\{([\s\S]*?)\n\}/.exec(CSS)?.[1] ?? ''
-    const rule = (name: string): string => new RegExp(`(?:^|\\n)${name.replace(/\./g, '\\.')}\\{([^}]*)\\}`).exec(wide)?.[1] ?? ''
-    // Where the words stand under the glass the three are small spaced lines: three quarters of the text, and 0.3 of the
-    // number of 2.5em. The reader measured them at 12.28px on a page of 1280 by 720.
-    expect(/\.pre-step\{[^}]*font-size:([\d.]+)em/.exec(sheet)?.[1]).toBe('.75')
-    expect(/\.pre-name\{[^}]*font-size:([\d.]+)em/.exec(sheet)?.[1]).toBe('.75')
-    expect(/\.pre-num span\{[^}]*font-size:([\d.]+)em/.exec(sheet)?.[1]).toBe('.3')
+    const wide = /@container side [^{]*\(min-width:342px\)\{([\s\S]*?)\n\}/.exec(CSS)?.[1] ?? ''
+    const rule = (name: string): string => new RegExp(`(?:^|\\n)${name.replace(/[.*>]/g, '\\$&')}\\{([^}]*)\\}`).exec(wide)?.[1] ?? ''
+    // Where the words stand under the glass the step and the line with 100 are small spaced lines: a share of the text
+    // (0.78 of it, and 0.31 of a number of 2.5em), and 12px at the least (Order 694, F2). The reader measured them at
+    // 12.28px on a page of 1280 by 720. The name is not shown any more (Order 694, W1).
+    expect(/\.pre-step\{[^}]*font-size:max\(([\d.]+)em,12px\)/.exec(sheet)?.[1]).toBe('.78')
+    expect(/\.pre-num span\{[^}]*font-size:max\(([\d.]+)em,12px\)/.exec(sheet)?.[1]).toBe('.31')
+    expect(CSS).not.toContain('pre-name')
     const number = Number(/\.pre-num\{[^}]*font-size:([\d.]+)em/.exec(sheet)?.[1])
     expect(number).toBe(2.5)
-    // Beside the glass each is of the text's size: the step and the name 1em, the line with 100 0.4 of the number.
-    expect(rule('.pre-step')).toMatch(/;font-size:1em$/)
-    expect(rule('.pre-name')).toMatch(/;font-size:1em$/)
+    // Beside the glass each is of the text's size: the step 1em, where its widest line stands in its room at that size
+    // (Order 694, W4), and the line with 100 0.4 of the number.
+    expect(rule('.pre-step')).toContain(';font-size:min(1em,')
     expect(rule('.pre-num span')).toBe('font-size:.4em')
     expect(number * 0.4).toBeCloseTo(1, 9)
-    // So they are what the text is. Its least is 1.25vw between 13px and 16px: 16px on every wide page 1280px wide.
+    // So they are what the text is. Its least is 0.025 of the way to the glass's middle column, which is 1.25 hundredths
+    // of the page's width, between 13px and 16px: 16px on every wide page 1280px wide.
     const least = (w: number): number => Math.min(16, Math.max(13, 0.0125 * w))
-    expect(rule('.pre')).toContain('--u:clamp(clamp(13px,1.25vw,16px),')
+    expect(rule('.pre-side>*')).toContain(';--u:clamp(clamp(13px,var(--gx)*.025,16px),')
     expect(least(1280)).toBe(16)
     expect(least(1279)).toBeLessThan(16)
     // As measured on the built page (the glass's radius is 221.26px at 1280 by 720 and 337.96px at 1920 by 1080): 16.37px
@@ -2141,9 +2187,9 @@ describe('after the reveal', () => {
         }
       }
     }
-    // The step is spaced less there than where it is small (0.08em for 0.22em), so that its longest line, with the
-    // longest season, stands in one row of its column: 17.6 em of the 19.75 em (292px of 324px at 1280 by 720, measured).
-    expect(rule('.pre-step')).toContain(';letter-spacing:.08em;')
+    // The step is spaced less there than where it is small (0.08em for 0.22em), so that its longest line stands in one
+    // row beside the glass (its width is measured on the built page: tools/loaderfit.mjs, the row of the widest step).
+    expect(rule('.pre-step')).toMatch(/;letter-spacing:\.08em$/)
     expect(/\.pre-step\{[^}]*letter-spacing:([\d.]+)em/.exec(sheet)?.[1]).toBe('.22')
   })
 })
@@ -2163,9 +2209,12 @@ describe('the loader in the page from its first paint', () => {
     const text = loaderHtml()
     expect(text.startsWith(`<div class="pre" id="${ID.root}" data-pre="on" hidden>`)).toBe(true)
     for (const id of Object.values(ID).filter((id) => id !== ID.sheet)) expect(text.split(`id="${id}"`).length, id).toBe(2)
-    for (const words of [WORDS.name, headline(WORDS.head), ...phrases(WORDS.body[0]).map((phrase) => `${bound(phrase)} `), bound(WORDS.body[1]), bound(WORDS.thanks), WORDS.of, stepText('engine')]) expect(text.split(`>${words}<`).length, words).toBe(2)
+    for (const words of [headline(WORDS.head), ...phrases(WORDS.body[0]).map((phrase) => `${bound(phrase)} `), bound(WORDS.body[1]), bound(WORDS.thanks), WORDS.of, stepText('engine')]) expect(text.split(`>${words}<`).length, words).toBe(2)
     expect(text).toContain('role="progressbar"')
-    expect(text).toContain(`aria-labelledby="${ID.name}"`)
+    // The loader's one name is the page's, on the bar itself: no node shows it and nothing points at one (Order 694, W1).
+    expect(text.split(`aria-label="${WORDS.name}"`).length).toBe(2)
+    expect(text).not.toContain('aria-labelledby')
+    expect(text).not.toContain(`>${WORDS.name}<`)
     expect(text.split(' hidden').length).toBe(2)
     // The build fills the two places of the page with it, with the sheet and with the face, which it carries itself.
     const config = read('vite.config.ts')
@@ -2178,9 +2227,10 @@ describe('the loader in the page from its first paint', () => {
     // by far the most of it. It is held here, so that it does not grow unseen.
     const face = Math.ceil(fs.statSync(path.join(root, 'public/fonts/jost-latin-wght-normal.woff2')).size / 3) * 4
     const added = Buffer.byteLength(CSS) + Buffer.byteLength(text) + face
-    expect(face).toBeLessThan(36000)
-    expect(added - face).toBeLessThan(8000)
-    expect(added).toBeLessThan(44000)
+    // Each bar stands close above what is measured (Order 694): the face 35,436 bytes, the sheet and the nodes 13,390.
+    expect(face).toBeLessThan(35500)
+    expect(added - face).toBeLessThan(13450)
+    expect(added).toBeLessThan(48900)
   })
 
   it('is taken over as it stands by the loader’s script: no second loader, no second sheet, and gone with its sheet at the end', async () => {

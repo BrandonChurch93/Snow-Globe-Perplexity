@@ -388,10 +388,10 @@
           var w = box.clientWidth || window.innerWidth
           var h = box.clientHeight || window.innerHeight
           var g = exact || guess(w, h)
-          // The pre-loader stands around the glass (src/loader/look.ts): it is told where the glass is, with the still.
-          if (pre) pre.style.cssText = '--gx:' + g.cx + 'px;--gy:' + g.cy + 'px;--gr:' + g.r + 'px'
           var last = layers[layers.length - 1]
           var s = last && !again ? last.still : choose(w, h, g)
+          // The pre-loader is told the glass and its foot.
+          if (pre) pre.style.cssText = '--gx:' + g.cx + 'px;--gy:' + g.cy + 'px;--gr:' + g.r + 'px' + (s ? ';--gb:' + (g.cy + ((s[7] - s[3]) * g.r) / s[4]) + 'px' : '')
           if (!s) return
           if (!last || last.still !== s) {
             var layer = { still: s, el: document.createElement('div'), under: [], over: null, soft: null, softly: null }

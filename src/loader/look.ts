@@ -3,27 +3,43 @@
  *
  * One picture, with the glass in its middle. The page's stored first picture stays where the app will draw the globe and
  * is not dimmed as a whole. A fine arc of progress runs around the glass and opens downwards. The page's own face (Jost)
- * sets all of it, in four sizes: the number, the headline, the text, and the two small spaced lines, which on a wide
- * page are of the text's size.
+ * sets all of it: the number, the headline, the text, and the small spaced step at work.
  *
- * On a page less wide than three to two, one shade lies under the glass, where the words stand, and leaves the outline
- * of the globe's foot to be seen. In the arc's opening stand the number and the step at work, with the words under them
- * in one column: the name and the headline, the two sentences, and the thanks on a row of their own. On a tall upright
- * phone the name and the headline stand in the room above the arc, and on every upright phone each sentence is set on
- * lines of its own.
+ * THE GLOBE IS WHOLE WHILE IT WAITS (Order 694, F1). The page's first script tells the loader where the glass stands
+ * (`--gx`, `--gy`, `--gr`) and the row the base ends at (`--gb`), out of the numbers the still is placed by (index.html,
+ * `place`). No box of the loader's text comes nearer than the margin (`MARGIN`) to the glass, to the arc round it, to the
+ * base with its icicles or to the window's edge, and no shade lies over the glass or the base: the shade under the base
+ * begins at the foot row, the shade over the arc ends at the arc, and the two dark sides are clear between the arc's
+ * edges. tools/loaderfit.mjs measures all of it in a real browser, the base's box out of the picture itself.
  *
- * On a wide page, three to two and wider, no word and no shade lie on the globe's foot (Order 688, B6): it keeps its
- * carving and its colour while the page loads, as it does on the phone. The words stand beside the glass, about the
- * height of its middle: at the left the name, the headline, the sentences and the thanks, at the right the number, the
- * step at work and the line of a second load, each in a column of 0.8 of the room between the arc and the page's edge
- * (`--w`). The shade is two dark sides, clear between the two edges of the arc, so the glass, the foot and its
- * reflection stand as the picture has them. The text is 0.0405 of that room, so that a column holds 19.75 em of it and
- * the name, the step at work, the second sentence and the line of a second load each stand in one line; it is 16px at
- * the least on a page 1280px wide. A phone lying on its side is such a page too: its text is 13px and its columns set
- * their lines in more rows.
+ * HOW THE SHEET KNOWS THE ROOM. Three boxes carry no look and are as large as the three rooms round the globe: the floor
+ * under the foot row (`.pre-fit`), the room over the arc (`.pre-air`) and the room beside the arc and the base
+ * (`.pre-side`). Each is a container, and every plan below is a question to them. There is no table of windows: a
+ * window gets the plan its rooms hold, and the type that plan's lines leave room for, 12px at the least.
  *
- * On a wide page the name, the step and the line with 100 are of the text's size (Order 688, B7): 16px at the least on a
- * page 1280px wide, growing with the picture as the text does. The headline and the number stay the largest lines.
+ * UNDER THE BASE, the plan of a phone held upright: the number, the step at work, the line of a second load, the
+ * headline, the two sentences and the thanks, in one column on the floor. Where the room over the arc holds the
+ * headline it stands there, in one line or in two. The type grows with the width (`--wu`, Order 694, F2). Where the
+ * floor of an upright window is too low for the column at that size, the headline and the sentences stand over the arc
+ * and the number, the step and the thanks under the base, so the type keeps its size (1080 by 1920). Where the floor is
+ * low and wide the words stand on it in two columns under the headline (`COLS`).
+ *
+ * BESIDE THE GLASS, where the room beside it holds the sentences (`BESIDE`): the headline at the left of the glass, the
+ * sentences and the thanks at the right, the number and the step under the base. From a side room of 342px on, the look
+ * of a wide page: at the left the headline, the sentences and the thanks, at the right the number, the step at work
+ * and the line of a second load right under it, each in a column of 0.8 of the room between the arc and the window's
+ * edge (`--sr`), about the height of the glass's middle. The text is 0.0405 of that room, 16px at the least on a
+ * page 1280px wide (Order 688, B6 and B7).
+ *
+ * SMALL WINDOWS (Order 694, F4). A floor lower than 179.4px sets its lines closer, the number in the room beside the
+ * base where there is one, and the sentences in two columns: from 320 by 320 on every word stands whole. Below that the
+ * words give way in this order: first the two sentences, then the line of a second load. The number, the step, the
+ * headline and the thanks stay, down to 320 by 180.
+ *
+ * The step at work stands on one line in every plan (Order 694, W4), and the line of a second load (`.pre-again`) has
+ * room of its own in every plan: it is out of sight on a first load and takes its room all the same, so its coming
+ * moves no other word. The loader's name is not shown (Order 694, W1): the arc, which a reader is told of as a bar,
+ * carries it as its label.
  *
  * The loader is part of the page from its first paint: the build writes these nodes, this sheet and the face into the
  * page (vite.config.ts), and the page's first script shows them on the visitor's page and takes them out on every other
@@ -41,25 +57,9 @@
  * until the page loads again (Order 688, B5). The sheet has no rule for that state, so that no hole opens and nothing
  * jumps.
  *
- * The line of a load the page made by itself (`.pre-again`) takes no room where the words stand under the glass on a
- * page wider than an upright phone: its lower margin is the height of its own line, so it stands in the gap between the
- * step and the name, and what stands under it stands where it stands on a first load, with the same room to the lower
- * edge (Order 688, B4). On a wide page it stands at the right, under the step, in the row of the thanks, and adds no
- * height where it is one line. On an upright phone, where the gap is another, the line flows as it did.
- *
- * On an upright phone whose words all stand under the globe (320 by 568, 360 by 640, 375 by 667) the headline is set in
- * one line, `--h` of 7vw at the most: a second line there costs the lowest line its room over the edge (Order 689, B).
- * An upright phone twice as high as wide has the name and the headline over the globe, and keeps the two lines.
- *
  * Each phrase of the sentences is set on lines of its own (Order 688, B1): the first sentence turns after its colon.
- * Where the column holds the longest phrase the sentences stand in three lines at the phrases: under the glass, and
- * beside it on a page 1920px wide. Where the column beside the glass is narrower, as on a page 1280px wide, that phrase
- * is set in two balanced lines and turns after its comma: four lines, each ending where a phrase ends. Under the glass
- * the room for the third line is taken from the leading of those lines, from the margin over the thanks and from the
- * column, which begins higher by the rest; the lowest line keeps its room to the lower edge. An upright phone sets each
- * phrase on lines of its own, balanced. The sheet stays under its bar of bytes (tests/loader.test.ts), which is why the
- * line of a second load carries no rule against a break: beside the glass it is one line where the column is 215px
- * wide, as on a phone of 844px lying on its side.
+ * Where the column holds the longest phrase the sentences stand in three lines at the phrases; where it is narrower a
+ * phrase is set in balanced lines. No word is changed and no break is written.
  *
  * The words are /root's, on the owner's word of December 4 (Order 689, B): friendly, with thanks, and saying plainly
  * that this is a heavy application and that this is why the wait is a few moments. No line boasts. They are here and
@@ -83,8 +83,8 @@ export const WORDS = {
 
 /**
  * The step at work, in plain words that are true of what the page does at that moment (Order 689, B8). `%s` is what it
- * works on: a season or the storm. None is longer than fits one line of the narrowest phone. No step names the quality
- * level that is measured or kept: a visitor is not told a grade of his own device (Order 688, B2).
+ * works on: a season or the storm. Each stands on one line of a window 320px wide in the step's own type. No step names
+ * the quality level that is measured or kept: a visitor is not told a grade of his own device (Order 688, B2).
  */
 export const STEPS = {
   engine: 'Starting up',
@@ -134,7 +134,7 @@ export const HALF_TURN = 180 / ARC.sweep
 /** How long the light that runs along the track takes for one run, and how long its tail is, in degrees of the ring. */
 export const RUN = { ms: 3600, tail: 44 } as const
 /** The ids of the loader's nodes. */
-export const ID = { root: 'pre', sheet: 'pre-css', name: 'pre-name', ring: 'pre-ring', a: 'pre-a', b: 'pre-b', tip: 'pre-tip', number: 'pre-n', step: 'pre-step' } as const
+export const ID = { root: 'pre', sheet: 'pre-css', ring: 'pre-ring', a: 'pre-a', b: 'pre-b', tip: 'pre-tip', number: 'pre-n', step: 'pre-step' } as const
 /** The face as the page carries it for the loader (vite.config.ts): the same file under a name of its own. */
 export const FACE = 'Jost Pre'
 
@@ -142,11 +142,50 @@ const INK = '255 242 222'
 const SHADE = '7 8 10'
 const GLOW = '255 188 116'
 
+/** How long the loader's words take to go. */
+export const WORDS_GO_MS = 420
+
+/**
+ * The clear margin: no box of the loader's text comes nearer than this to the glass, to the arc round it, to the base or
+ * to the window's edge. It is 8px at the least, and 3 hundredths of the glass's radius where that is more.
+ */
+export const MARGIN = { px: 8, ofGlass: 0.03 } as const
+
+/** The shade under the foot row: none at the row itself, so that no shade lies over the base. */
+const UNDER = `linear-gradient(rgb(${SHADE}/0) var(--gb),rgb(${SHADE}/.62) calc(var(--gb) + var(--m)*2.5),rgb(${SHADE}/.86) calc(var(--gb) + var(--m)*6))`
+/** The shade over the arc: none from the arc's top on, so that no shade lies over the glass. */
+const OVER = `linear-gradient(rgb(${SHADE}/.6) 0,rgb(${SHADE}/.48) calc((var(--gy) - var(--ring))*.62),rgb(${SHADE}/0) calc(var(--gy) - var(--ring)))`
+/**
+ * The two dark sides of the wide page, as it had them: clear between the two edges of the arc, a little closer at the
+ * page's upper and lower edge. At 16 to 9 and narrower the curve is the one the page had (three heights of the page);
+ * on a wider page it is drawn out the further the wider the page is, so that it never bends into the arc.
+ */
+const SIDES = `radial-gradient(calc(var(--fw)/2 + var(--m)) max(300vh,var(--gx)*33.75 - 2700vh) at var(--gx) 50%,transparent var(--ring),rgb(${SHADE}/.88) calc(var(--ring)*1.3))`
+/** The two dark sides of a small page, as two upright bands: clear from one edge of the arc to the other at every row, so the glass, the base and its reflection stand as the picture has them. */
+const BANDS = `linear-gradient(90deg,rgb(${SHADE}/.88) calc(var(--gx) - var(--ring)*1.3),transparent calc(var(--gx) - var(--ring)),transparent calc(var(--gx) + var(--ring)),rgb(${SHADE}/.88) calc(var(--gx) + var(--ring)*1.3))`
+
+/**
+ * Where the words stand beside the glass: the room beside it is wide against the floor under the base (`14.3em` of a
+ * size that is the floor's height by 9.5, or any width where the floor is lower than 90px and holds no sentence), and
+ * it holds the sentences at 12px: in six lines where it is 160px wide, in nine where it is 147px, in eleven from 112px.
+ */
+const BESIDE = '((min-width:14.3em) and (((min-width:160px) and (min-height:106px)) or ((min-width:147px) and (min-height:156px)) or ((min-width:112px) and (min-height:190px))))'
+/** Where the floor under the base is low and wide: the words stand on it in two columns. */
+const COLS = '((min-aspect-ratio:7/2) and (min-width:616px))'
+/** The number in the room beside the base, over what it counts to: its lowest line ends at the foot row. */
+const POCKET = 'position:absolute;bottom:calc(100% + var(--m));width:var(--sw);margin:0;padding:0;flex-direction:column;align-items:center'
+
 export const CSS = `
-.pre{position:absolute;inset:0;overflow:hidden;pointer-events:none;-webkit-user-select:none;user-select:none;--gx:50vw;--gy:36vh;--gr:31vh;--fall:radial-gradient(ellipse calc(var(--gr)*1.22) calc(var(--gr)*.52) at var(--gx) calc(var(--gy) + var(--gr)*1.24),rgb(${SHADE}/.94) 0,rgb(${SHADE}/.93) 44%,rgb(${SHADE}/.84) 60%,rgb(${SHADE}/.56) 77%,rgb(${SHADE}/.2) 91%,rgb(${SHADE}/0) 100%);--ring:calc(var(--gr)*1.06);--u:clamp(16px,calc(var(--gr)*.074),21px);--h:clamp(34.5px,calc(var(--gr)*.1564),48.3px);font:400 var(--u)/1.46 '${FACE}','Jost',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;color:rgb(${INK});text-align:center;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+@property --fw{syntax:'<length>';inherits:true;initial-value:0px}
+@property --fh{syntax:'<length>';inherits:true;initial-value:0px}
+.pre{position:absolute;inset:0;overflow:hidden;pointer-events:none;-webkit-user-select:none;user-select:none;--gx:50vw;--gy:36vh;--gr:31vh;--gb:calc(var(--gy) + var(--gr)*1.6);--ring:calc(var(--gr)*1.06);--m:max(${MARGIN.px}px,var(--gr)*${MARGIN.ofGlass});--wu:max(12px,var(--gx)*.0795);--sw:calc(var(--gx) - var(--ring) - var(--m)*2);--ah:calc(var(--gy) - var(--ring) - var(--m)*2);font:400 16px/1.46 '${FACE}','Jost',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;color:rgb(${INK});text-align:center;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .pre[hidden]{display:none}
-.pre-veil{position:absolute;inset:0;background:var(--fall),radial-gradient(ellipse calc(var(--gr)*3.3) calc(var(--gr)*1.66) at var(--gx) calc(var(--gy) + var(--gr)*2.34),rgb(${SHADE}/.9) 0,rgb(${SHADE}/.88) 50%,rgb(${SHADE}/.8) 66%,rgb(${SHADE}/.56) 82%,rgb(${SHADE}/.2) 93%,rgb(${SHADE}/0) 100%);transition:opacity ${GO_MS}ms cubic-bezier(.4,0,.2,1);will-change:opacity}
-.pre-ring{position:absolute;left:calc(var(--gx) - var(--ring));top:calc(var(--gy) - var(--ring));width:calc(var(--ring)*2);height:calc(var(--ring)*2);transform:rotate(${ARC.from}deg);transition:opacity 700ms ease;will-change:opacity}
+.pre-fit{position:absolute;inset:calc(var(--gb) + var(--m)) var(--m) var(--m);container:floor/size;font-size:var(--wu)}
+.pre-air{position:absolute;left:0;top:calc(0px - var(--gb));width:100%;height:var(--ah);container:air/size;--fw:100cqw;--fh:100cqh}
+.pre-side{position:absolute;left:0;top:0;width:var(--sw);height:calc(var(--gb) - var(--m)*2);container:side/size;font-size:max(1px,min(var(--fh)/9.5,(var(--fh) - 89.9px)*1000))}
+.pre-side>*{--u:clamp(12px,min(var(--fh)/14.6,(var(--fh) - 23.1px)/13.1),var(--wu));--h:1.76em;font-size:var(--u)}
+.pre-veil{position:absolute;left:calc(0px - var(--m));top:calc(0px - var(--m));width:calc(var(--fw) + var(--m)*2);height:calc(var(--gb) + var(--fh) + var(--m)*2);background:${UNDER};transition:opacity ${GO_MS}ms cubic-bezier(.4,0,.2,1);will-change:opacity}
+.pre-ring{position:absolute;left:calc(var(--gx) - var(--ring) - var(--m));top:calc(var(--gy) - var(--ring) - var(--m));width:calc(var(--ring)*2);height:calc(var(--ring)*2);transform:rotate(${ARC.from}deg);transition:opacity 700ms ease;will-change:opacity}
 .pre-ring i{position:absolute;display:block;box-sizing:border-box}
 .pre-track{inset:0;border-radius:50%;border:1px solid rgb(${INK}/.3);-webkit-mask:conic-gradient(#000 0 ${ARC.sweep}deg,transparent ${ARC.sweep}deg);mask:conic-gradient(#000 0 ${ARC.sweep}deg,transparent ${ARC.sweep}deg)}
 .pre-half{top:0;bottom:0;width:50%;overflow:hidden}
@@ -161,50 +200,122 @@ export const CSS = `
 .pre-run{inset:0;opacity:0;transform:rotate(0deg);animation:pre-run ${RUN.ms}ms cubic-bezier(.42,0,.58,1) infinite;will-change:transform,opacity}
 .pre-run>i{inset:0;border-radius:50%;background:conic-gradient(from -${RUN.tail}deg,rgb(255 240 218/0),rgb(255 240 218/.82) ${RUN.tail}deg,rgb(255 240 218/0) ${RUN.tail + 0.6}deg);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 2.2px),#000 calc(100% - 1.4px));mask:radial-gradient(farthest-side,transparent calc(100% - 2.2px),#000 calc(100% - 1.4px))}
 @keyframes pre-run{0%{transform:rotate(0deg);opacity:0}16%{opacity:1}84%{opacity:1}100%{transform:rotate(${ARC.sweep}deg);opacity:0}}
-.pre-col{position:absolute;left:var(--gx);top:calc(var(--gy) + var(--gr) - 1.74em);width:min(45em,calc(100% - 3em));transform:translateX(-50%);transition:opacity 420ms ease,transform 700ms cubic-bezier(.3,0,.2,1);will-change:opacity,transform}
-.pre-col>*,.pre-top>*{margin:0;padding:0;text-shadow:0 1px 2px rgb(${SHADE}/.8),0 0 1.1em rgb(${SHADE}/.7)}
+.pre-col{position:absolute;left:0;top:0;width:var(--fw);height:calc(var(--gb) + var(--fh));box-sizing:border-box;padding-top:var(--gb);display:flex;flex-direction:column;align-items:center;transition:opacity ${WORDS_GO_MS}ms ease,transform 700ms cubic-bezier(.3,0,.2,1);will-change:opacity,transform}
+:where(.pre-col) p{margin:0;padding:0;text-shadow:0 1px 2px rgb(${SHADE}/.8),0 0 1.1em rgb(${SHADE}/.7)}
+.pre-read{position:relative;align-self:stretch;padding-top:.62em}
 .pre-num{display:flex;justify-content:center;align-items:baseline;padding-right:.3em;font-size:2.5em;line-height:1;font-weight:300;letter-spacing:-.015em;white-space:nowrap;font-variant-numeric:tabular-nums lining-nums}
 .pre-num b{display:block;min-width:1.7em;text-align:right;font-weight:inherit}
-.pre-num span{margin-left:.62em;font-size:.3em;font-weight:500;letter-spacing:.18em;color:rgb(${INK}/.66)}
-.pre-step{margin-top:.62em;padding-left:.22em;min-height:1.3em;font-size:.75em;line-height:1.3;font-weight:500;letter-spacing:.22em;text-transform:uppercase;white-space:nowrap;color:rgb(255 214 170)}
-.pre-again{display:none;margin:0 0 -1.25em;font-size:max(.82em,12px);line-height:1.25;color:rgb(${INK}/.86)}
-.pre[data-again] .pre-again{display:block}
-.pre-name{margin-top:1.5em;padding-left:.34em;font-size:.75em;line-height:1.3;font-weight:500;letter-spacing:.34em;text-transform:uppercase;color:rgb(${INK}/.82)}
-.pre-head{margin-top:.2em;font-size:var(--h);line-height:1.12;font-weight:300;letter-spacing:-.012em}
+.pre-num span{margin-left:.62em;font-size:max(.31em,12px);font-weight:500;letter-spacing:.18em;color:rgb(${INK}/.66)}
+.pre-step{margin-top:.62em;padding-left:.22em;font-size:max(.78em,12px);line-height:1.3;font-weight:500;letter-spacing:.22em;text-transform:uppercase;white-space:nowrap;color:rgb(255 214 170)}
+.pre-again{visibility:hidden;margin:.3em 0 -1.55em;font-size:max(.82em,12px);line-height:1.25;white-space:nowrap;color:rgb(${INK}/.86)}
+.pre[data-again] .pre-again{visibility:visible}
+.pre-top{margin-top:1.5em}
+.pre-head{font-size:var(--h);line-height:1.12;font-weight:300;letter-spacing:-.012em;white-space:nowrap}
 .pre-body{margin-top:.5em;font-weight:400;color:rgb(${INK}/.86);text-wrap:balance}
-.pre-body span{display:block;line-height:1.36}
-.pre-thanks{margin-top:.3em;font-weight:400;color:rgb(${INK}/.86)}
+.pre-body span{display:block;line-height:1.36;text-wrap:balance}
+.pre-thanks{margin-top:.4em;font-weight:400;color:rgb(${INK}/.86)}
 .pre[data-pre=out] .pre-veil,.pre[data-pre=out] .pre-ring,.pre[data-pre=out] .pre-col{opacity:0}
-.pre[data-pre=out] .pre-col{transform:translateX(-50%) translateY(.6em)}
-@media (max-aspect-ratio:5/8){
-.pre{--u:clamp(12px,3.975vw,16px);--h:min(7vw,34.5px);--low:radial-gradient(ellipse calc(var(--gr)*2.7) calc(var(--gr)*2.02) at var(--gx) calc(var(--gy) + var(--gr)*2.7),rgb(${SHADE}/.9) 0,rgb(${SHADE}/.88) 52%,rgb(${SHADE}/.8) 68%,rgb(${SHADE}/.56) 83%,rgb(${SHADE}/.2) 93%,rgb(${SHADE}/0) 100%)}
-.pre-veil{background:var(--fall),var(--low)}
-.pre-col{top:calc(var(--gy) + var(--gr) - .7em);width:calc(100% - 2em)}
-.pre-step,.pre-name{font-size:max(.78em,11.5px)}
-.pre-num span{font-size:.31em}
-.pre-again{margin:.3em 0 -.7em}
-.pre-name{margin-top:1.2em}
-.pre-body span{display:block;text-wrap:balance;line-height:1.46}
-.pre-thanks{margin-top:.55em}
-}
-@media (max-aspect-ratio:1/2){
-.pre-veil{background:var(--low),linear-gradient(to bottom,rgb(${SHADE}/.6) 0,rgb(${SHADE}/.48) calc((var(--gy) - var(--ring))*.62),rgb(${SHADE}/0) calc(var(--gy) - var(--gr)*.6))}
-.pre-col{top:calc(var(--gy) + var(--gr)*1.5)}
-.pre-top{position:absolute;left:0;right:0;top:calc(var(--gy)*-.4 - var(--gr)*2.136);transform:translateY(-50%);--h:34.5px}
-.pre-name{margin-top:0}
-.pre-body{margin-top:1.5em}
+.pre[data-pre=out] .pre-col{transform:translateY(.6em)}
+@container side not ${BESIDE}{
+@container air (min-height:2.2em){
+.pre-side>*{--u:clamp(12px,min(var(--fh)/12.9,(var(--fh) - 23.1px)/11.4),var(--wu));--h:min(1.76em,(var(--ah) - .21em)/1.46);--dc:6.7}
+.pre-veil{background:${OVER},${UNDER}}
+.pre-top{position:absolute;left:0;right:0;top:0;height:calc(var(--ah) - .21em);margin:0;display:grid;place-content:center}
+.pre-say{margin-top:1.5em}
+.pre-body{margin:0}
+.pre-body span{line-height:1.46}
 .pre-thanks{margin-top:.8em}
 }
-@media (min-aspect-ratio:3/2){
-.pre{--w:calc(var(--gx) - var(--ring));--u:clamp(clamp(13px,1.25vw,16px),min(var(--w)*.0405,var(--gr)*.074),21px);--h:clamp(17px,var(--w)*.0857,var(--u)*2.3);text-align:left}
-.pre-veil{background:radial-gradient(50% 300% at 50%,transparent var(--ring),rgb(${SHADE}/.88) calc(var(--ring)*1.3))}
-.pre-col{top:0;width:calc(100% - 2*max(var(--w)*.12,env(safe-area-inset-left)));height:max(var(--gy)*2,300px);display:grid;grid:auto-flow dense/repeat(2,calc(var(--w)*.8));place-content:center space-between;text-wrap:balance}
+@container air (min-height:5.8em){
+.pre-side>*{--h:min(2.226em,(var(--ah) - .21em)/2.6)}
+.pre-head{white-space:normal}
+}
+@container floor (max-height:12.89em){
+@container air (min-height:7.4em){
+.pre-side>*{--u:clamp(12px,min(var(--ah)/7,var(--fh)/7.8),var(--wu));--h:1.76em}
+.pre-top{top:calc((var(--ah) - 6.6em)/2);height:auto;display:block}
+.pre-head{white-space:nowrap}
+.pre-say{display:contents}
+.pre-body{position:absolute;left:0;right:0;top:calc((var(--ah) - 6.6em)/2 + 2.5em)}
+.pre-body span{line-height:1.36}
+.pre-thanks{margin-top:1.5em}
+}
+}
+@container floor ${COLS}{
+.pre-side>*{--u:clamp(12px,min(var(--fw)/46,(var(--fw) - 304px)/26,var(--fh)/var(--dc,9.2)),var(--wu))}
+.pre-col{display:grid;grid-template-columns:max(20em,304px) 23em;place-content:start center;column-gap:3em;row-gap:.55em}
+.pre-top{grid-column:1/span 2;margin:0;padding-top:.3em}
+.pre-read{grid-column:1;grid-row:2;align-self:center;padding:0}
+.pre-again{margin:.3em 0 0}
+.pre-say{grid-column:2;grid-row:2;margin:0;text-align:left}
+}
+@container floor (max-height:179.4px) and (not ${COLS}){
+@container air (max-height:2.19em){
+.pre-side>*{--u:clamp(12px,min(var(--fw)/25.4,var(--fh)/8),var(--wu));--h:1.25em}
+.pre-col{line-height:1.2}
+.pre-read{padding-top:.13em}
+.pre-num{margin-top:.23em;font-size:clamp(1.6em,(var(--fh) - 28.8px - 5.3em)/1.25,2.5em)}
+.pre-step,.pre-again,.pre-top,.pre-body,.pre-thanks{margin:0;line-height:1.2}
+.pre-say{display:grid;grid-template-columns:11.6em 12.1em}
+.pre-body{display:contents}
+.pre-body span{line-height:1.2}
+.pre-body>span:first-child{grid-row:1/span 2}
+@container side (min-width:42px){
+.pre-veil{background:${BANDS},${UNDER}}
+.pre-num{${POCKET};left:0;font-size:min(2.5em,var(--sw)/1.67)}
+.pre-num b{min-width:0}
+.pre-num span{margin:0;line-height:1.2}
+}
+@container floor (max-height:89.98px){
+.pre-body{display:none}
+.pre-say{display:block}
+@container side (max-width:87.98px){
+@container floor (max-height:62.78px){
+.pre-again{display:none}
+}
+}
+@container side (min-width:88px){
+.pre-top{position:absolute;right:0;bottom:calc(var(--fh) + var(--m));width:var(--sw)}
+.pre-head{font-size:clamp(12px,var(--sw)/7.3,1.25em);white-space:normal}
+}
+}
+}
+}
+}
+@container side ${BESIDE} and (max-width:341.98px){
+.pre-side>*{--u:clamp(12px,min(var(--sw)/14.3,var(--gr)*.074),18px);--h:min(var(--sw)/8.53,2.3em);--cw:max(var(--sw)*.92,min(var(--sw),10em));--hl:var(--gy)}
+.pre-veil{background:${BANDS},${UNDER}}
+.pre-col{display:block;padding:0}
+.pre-top,.pre-say{position:absolute;width:var(--cw);margin:0;text-align:left;text-wrap:balance}
+.pre-top{left:calc(var(--sw) - var(--cw));top:max(0px,min(var(--gy),var(--hl)) - var(--m) - var(--h)*1.2825)}
+.pre-head{white-space:normal}
+.pre-say{right:0;top:0;height:calc(var(--gy)*2 - var(--m)*2);display:grid;align-content:safe center}
+.pre-read{position:absolute;left:0;right:0;top:var(--gb);padding-top:.56em;font-size:clamp(12px,min((var(--fh) - 33px)/3.1,var(--fh)/5.3),var(--u))}
+.pre-step{margin-top:.3em;line-height:1.2}
+.pre-again{margin:0;line-height:1.2}
+@container floor (max-height:70.98px){
+.pre-side>*{--hl:calc(var(--gb) - 60px - var(--h)*1.2825)}
+.pre-read{padding-top:.13em;font-size:12px}
+.pre-num{${POCKET};left:calc(var(--sw) - var(--cw));align-items:flex-start}
+.pre-num b{min-width:0}
+.pre-num span{margin:0;line-height:1.2}
+.pre-step{margin:0}
+}
+}
+@container side ${BESIDE} and (min-width:342px){
+.pre-side>*{--sr:calc(var(--gx) - var(--ring));--e:max(var(--sr)*.12,env(safe-area-inset-left));--u:clamp(clamp(13px,var(--gx)*.025,16px),min(var(--sr)*.0405,var(--gr)*.074),21px);--h:clamp(17px,var(--sr)*.0857,2.3em)}
+.pre-veil{background:${SIDES}}
+.pre-col{left:calc(var(--e) - var(--m));top:calc(0px - var(--m));width:calc(var(--fw) + var(--m)*2 - var(--e)*2);height:max(var(--gy)*2,300px);padding:0;display:grid;grid:auto-flow dense/repeat(2,calc(var(--sr)*.8));place-content:center space-between;text-align:left;text-wrap:balance}
+.pre-read,.pre-say{display:contents}
 .pre-num,.pre-step,.pre-again{grid-column:2;text-align:end}
 .pre-num{place-self:end;padding:0}
-.pre-step{white-space:normal;padding:0;letter-spacing:.08em;font-size:1em}
-.pre-again{margin:.7em 0 0}
-.pre-name{margin:0;padding:0;font-size:1em}
 .pre-num span{font-size:.4em}
+.pre-step{margin-left:calc(var(--m) - var(--sr)*.08);padding:0;font-size:min(1em,(var(--sr)*.88 - var(--m) - var(--u)*.21)/20.5);letter-spacing:.08em}
+.pre-step,.pre-again{grid-row:2;align-self:start}
+.pre-again{margin:2.64em 0 0}
+.pre-top{margin:0}
+.pre-head{white-space:normal}
+.pre-thanks{margin-top:.3em}
 }
 @media (prefers-reduced-motion:reduce){
 .pre-veil,.pre-ring,.pre-col,.pre-half>i,.pre-tip{transition:none}
@@ -269,60 +380,92 @@ export function parts(words: typeof WORDS = WORDS): Part {
     id: ID.root,
     attrs: { 'data-pre': 'on' },
     parts: [
-      { tag: 'div', name: 'pre-veil' },
       {
+        // Three boxes that carry no look of their own: each is as large as a room round the globe, so that the sheet can
+        // ask how much room there is. The first is the floor under the foot row, the second the room over the arc, the
+        // third the room beside the arc and the base. What is seen stands in the third and is placed from the window's
+        // upper left corner, a margin in.
         tag: 'div',
-        name: 'pre-ring',
-        id: ID.ring,
-        attrs: { role: 'progressbar', 'aria-labelledby': ID.name, 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': '0', 'aria-valuetext': valueText(0) },
-        parts: [
-          { tag: 'i', name: 'pre-track' },
-          { tag: 'i', name: 'pre-run', parts: [{ tag: 'i' }] },
-          { tag: 'i', name: 'pre-half pre-ha', parts: [{ tag: 'i', id: ID.a }] },
-          { tag: 'i', name: 'pre-half pre-hb', parts: [{ tag: 'i', id: ID.b }] },
-          { tag: 'i', name: 'pre-tip', id: ID.tip, parts: [{ tag: 'i' }] },
-        ],
-      },
-      {
-        tag: 'div',
-        name: 'pre-col',
+        name: 'pre-fit',
         parts: [
           {
-            tag: 'p',
-            name: 'pre-num',
-            attrs: { 'aria-hidden': 'true' },
-            parts: [
-              { tag: 'b', id: ID.number, text: '0' },
-              { tag: 'span', text: words.of },
-            ],
-          },
-          // The step at work is told to a reader when it changes, after what the reader is saying, and whole.
-          { tag: 'p', name: 'pre-step', id: ID.step, text: stepText('engine'), attrs: { 'aria-live': 'polite', 'aria-atomic': 'true' } },
-          // One line for a load the page made by itself: out of sight but where the loader carries the page's mark.
-          { tag: 'p', name: 'pre-again', text: words.again },
-          {
-            // The name and the headline are one block: on an upright phone it stands in the room above the arc.
             tag: 'div',
-            name: 'pre-top',
+            name: 'pre-air',
             parts: [
-              { tag: 'p', name: 'pre-name', id: ID.name, text: words.name },
-              { tag: 'p', name: 'pre-head', text: headline(words.head) },
+              {
+                tag: 'div',
+                name: 'pre-side',
+                parts: [
+                  { tag: 'div', name: 'pre-veil' },
+                  {
+                    tag: 'div',
+                    name: 'pre-col',
+                    parts: [
+                      {
+                        // The live reading of the wait: the number, the step at work and the line of a second load.
+                        tag: 'div',
+                        name: 'pre-read',
+                        parts: [
+                          {
+                            tag: 'p',
+                            name: 'pre-num',
+                            attrs: { 'aria-hidden': 'true' },
+                            parts: [
+                              { tag: 'b', id: ID.number, text: '0' },
+                              { tag: 'span', text: words.of },
+                            ],
+                          },
+                          // The step at work is told to a reader when it changes, after what the reader is saying, and whole.
+                          { tag: 'p', name: 'pre-step', id: ID.step, text: stepText('engine'), attrs: { 'aria-live': 'polite', 'aria-atomic': 'true' } },
+                          // One line for a load the page made by itself: out of sight but where the loader carries the page's mark.
+                          { tag: 'p', name: 'pre-again', text: words.again },
+                        ],
+                      },
+                      {
+                        tag: 'div',
+                        name: 'pre-top',
+                        parts: [{ tag: 'p', name: 'pre-head', text: headline(words.head) }],
+                      },
+                      {
+                        tag: 'div',
+                        name: 'pre-say',
+                        parts: [
+                          {
+                            // Each sentence is a node of its own. A sentence of two phrases carries each as a node in it: a page
+                            // sets each phrase on lines of its own, balanced where the column is narrower than the phrase. The
+                            // letters are those of the sentence; each phrase is bound as a sentence is (`bound`).
+                            tag: 'p',
+                            name: 'pre-body',
+                            parts: words.body.map((sentence, i, all): Part => {
+                              const end = i < all.length - 1 ? ' ' : ''
+                              const cut = phrases(sentence)
+                              if (cut.length < 2) return { tag: 'span', text: bound(sentence) + end }
+                              return { tag: 'span', parts: cut.map((phrase, j) => ({ tag: 'span', text: bound(phrase) + (j < cut.length - 1 ? ' ' : end) })) }
+                            }),
+                          },
+                          { tag: 'p', name: 'pre-thanks', text: bound(words.thanks) },
+                        ],
+                      },
+                    ],
+                  },
+                  {
+                    // The arc, which a reader is told of as a bar. It carries the loader's name: the name itself is not shown.
+                    tag: 'div',
+                    name: 'pre-ring',
+                    id: ID.ring,
+                    attrs: { role: 'progressbar', 'aria-label': words.name, 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': '0', 'aria-valuetext': valueText(0) },
+                    parts: [
+                      { tag: 'i', name: 'pre-track' },
+                      { tag: 'i', name: 'pre-run', parts: [{ tag: 'i' }] },
+                      { tag: 'i', name: 'pre-half pre-ha', parts: [{ tag: 'i', id: ID.a }] },
+                      { tag: 'i', name: 'pre-half pre-hb', parts: [{ tag: 'i', id: ID.b }] },
+                      { tag: 'i', name: 'pre-tip', id: ID.tip, parts: [{ tag: 'i' }] },
+                    ],
+                  },
+                ],
+              },
             ],
           },
-          {
-            // Each sentence is a node of its own. A sentence of two phrases carries each as a node in it: a page sets
-            // each phrase on lines of its own, balanced where the column is narrower than the phrase. The letters are
-            // those of the sentence; each phrase is bound as a sentence is (`bound`).
-            tag: 'p',
-            name: 'pre-body',
-            parts: words.body.map((sentence, i, all): Part => {
-              const end = i < all.length - 1 ? ' ' : ''
-              const cut = phrases(sentence)
-              if (cut.length < 2) return { tag: 'span', text: bound(sentence) + end }
-              return { tag: 'span', parts: cut.map((phrase, j) => ({ tag: 'span', text: bound(phrase) + (j < cut.length - 1 ? ' ' : end) })) }
-            }),
-          },
-          { tag: 'p', name: 'pre-thanks', text: bound(words.thanks) },
         ],
       },
     ],
