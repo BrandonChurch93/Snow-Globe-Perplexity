@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { MARGIN } from '../src/loader/look'
-import { baseOf, CLEAR, contrastOn, failedOf, judge, moved, NAMED, NOTICE, NOTICE_FRESH, noticeFaults, seenTogether, sweepWindows, wordOf } from '../tools/loaderfit.mjs'
+import { MARGIN, WORDS } from '../src/loader/look'
+import { baseOf, CLEAR, contrastOn, easeOf, failedOf, firstPaint, goingOf, judge, LEAVING, LEAVING_OFF, leavingOf, LOADS, moved, NAMED, NOTICE, NOTICE_FRESH, noticeFaults, seenTogether, sweepWindows, TAB, wordOf } from '../tools/loaderfit.mjs'
 
 /**
  * The tool that measures the pre-loader's fit in a real browser on the built page (tools/loaderfit.mjs, Order 694).
@@ -316,5 +316,155 @@ describe('the measure of the notice (tools/loaderfit.mjs, the part notice; Order
     // cut are.
     expect(fails({ near: 1, letters: 15 }, 'lost', false)).toEqual([])
     expect(fails({ meet: 1, clip: 1 }, 'lost', false)).toEqual(['1 on glass or base', '1 cut by the window'])
+  })
+})
+
+describe('the first paint, the true loads and the tab (tools/loaderfit.mjs, the parts first, load and tab; Order 694)', () => {
+  type Boxes = number[][]
+  const frame = (shown: boolean, face: boolean, boxes: Boxes | null, t = 0, placed = shown) => ({ t, shown, placed, face, boxes })
+  const A: Boxes = [
+    [10, 20, 110, 40],
+    [10, 50, 90, 70],
+  ]
+
+  it('holds the first paint where the loader stands in the first frame, told the glass, and no box moves after it', () => {
+    const got = firstPaint([frame(true, true, A, 16), frame(true, true, null, 33), frame(true, true, null, 50)])
+    expect(got).toEqual({ frames: 3, shownAt: 0, seenAt: 0, placed: true, boxes: 2, moved: 0, unseen: 0, early: 0, ms: 34, faults: [] })
+    // Less than a pixel is no jump.
+    const near: Boxes = [
+      [10, 20.6, 110, 40.6],
+      [10, 50, 90, 70],
+    ]
+    expect(firstPaint([frame(true, true, A), frame(true, true, near)])).toMatchObject({ moved: 0.6, faults: [] })
+  })
+
+  it('does not hold it where a box moves, the count of boxes changes, the loader comes late or goes, or it is painted before it is told the glass', () => {
+    const jump: Boxes = [
+      [10, 22.5, 110, 42.5],
+      [10, 50, 90, 70],
+    ]
+    expect(firstPaint([frame(true, true, A), frame(true, true, null), frame(true, true, jump)]).faults).toEqual(['a box moves by 2.50px in frame 3'])
+    expect(firstPaint([frame(true, true, A), frame(true, true, [A[0]])]).faults).toEqual(['the count of text boxes changes in frame 2'])
+    expect(firstPaint([frame(false, false, []), frame(true, true, A)]).faults).toEqual(['the loader comes in frame 2, not in the first'])
+    expect(firstPaint([frame(true, true, A), frame(false, true, [])]).faults).toEqual(['the loader goes out of the page'])
+    expect(firstPaint([frame(true, true, A, 0, false), frame(true, true, null)]).faults).toEqual(['the first frame is painted before the page told the loader the glass'])
+    expect(firstPaint([frame(true, true, [])]).faults).toEqual(["the first frame with the loader's face has no words"])
+    expect(firstPaint([frame(false, false, [])]).faults).toEqual(['the loader is in no frame'])
+    expect(firstPaint([]).faults).toEqual(['the loader is in no frame'])
+  })
+
+  it('counts the frames before the loader’s face is loaded apart, and tells how far their boxes stand off', () => {
+    const other: Boxes = [
+      [12, 20, 118, 40],
+      [10, 50, 96, 70],
+    ]
+    const got = firstPaint([frame(true, false, other), frame(true, false, null), frame(true, true, A), frame(true, true, null)])
+    expect(got).toMatchObject({ shownAt: 0, seenAt: 2, unseen: 2, early: 8, moved: 0, boxes: 2, faults: [] })
+    expect(firstPaint([frame(true, false, A), frame(true, false, null)]).faults).toEqual(["the loader's face is loaded in no frame"])
+  })
+
+  const bezier = (a: number, b: number, s: number): number => 3 * a * s * (1 - s) ** 2 + 3 * b * s * s * (1 - s) + s ** 3
+
+  it('reads a timing function as the browser names it, and none that it does not know', () => {
+    const curves: [string, number[]][] = [
+      ['linear', [0, 0, 1, 1]],
+      ['ease', [0.25, 0.1, 0.25, 1]],
+      ['cubic-bezier(0.4, 0, 0.2, 1)', [0.4, 0, 0.2, 1]],
+      ['cubic-bezier(0.3, 0, 0.2, 1)', [0.3, 0, 0.2, 1]],
+    ]
+    for (const [text, [x1, y1, x2, y2]] of curves) {
+      const ease = easeOf(text)
+      expect(ease, text).not.toBeNull()
+      // Every point of the curve itself: where it stands across is where the function is asked, and it answers how high.
+      for (let i = 0; i <= 20; i++) expect(ease!(bezier(x1, x2, i / 20)), `${text} at ${i / 20}`).toBeCloseTo(bezier(y1, y2, i / 20), 6)
+      expect(ease!(-1)).toBe(0)
+      expect(ease!(2)).toBe(1)
+    }
+    expect(easeOf('ease')!(0.5)).toBeCloseTo(0.8024, 4)
+    expect(easeOf('steps(4, end)')).toBeNull()
+    expect(easeOf('cubic-bezier(0.4, 0, 0.2)')).toBeNull()
+  })
+
+  /** The four transitions of the leaving as the sheet sets them, and frames that stand on their curves. */
+  const FOUR = [
+    { on: 'arc:opacity', duration: 700, delay: 0, easing: 'ease' },
+    { on: 'shade:opacity', duration: 1100, delay: 0, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' },
+    { on: 'words:opacity', duration: 420, delay: 0, easing: 'ease' },
+    { on: 'words:transform', duration: 700, delay: 0, easing: 'cubic-bezier(0.3, 0, 0.2, 1)' },
+  ]
+  const REST = { shade: 1, arc: 1, words: 1, sunk: 0 }
+  const leave = (times: number[], depth = 9.6, rest = REST) =>
+    times.map((ms) => {
+      const share = (on: string): number => {
+        const t = FOUR.find((x) => x.on === on)!
+        return easeOf(t.easing)!(Math.min(1, ms / t.duration))
+      }
+      return {
+        ms,
+        shade: rest.shade * (1 - share('shade:opacity')),
+        arc: rest.arc * (1 - share('arc:opacity')),
+        words: rest.words * (1 - share('words:opacity')),
+        sunk: rest.sunk + depth * share('words:transform'),
+        // A transition that has run out is no longer named by the browser.
+        at: Object.fromEntries(FOUR.filter((t) => ms < t.duration).map((t) => [t.on, ms])),
+      }
+    })
+  const TIMES = [0, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100]
+
+  it('names what leaves, and how far a frame may stand from its curve', () => {
+    expect(LEAVING).toEqual(['shade:opacity', 'arc:opacity', 'words:opacity', 'words:transform'])
+    expect(LEAVING_OFF).toEqual({ opacity: 0.02, px: 0.3 })
+    expect(LOADS).toEqual([
+      [1280, 720],
+      [390, 844],
+    ])
+  })
+
+  it('holds a leaving whose every frame stands on the curve of its transition, and tells how far the words sink', () => {
+    const got = leavingOf({ transitions: FOUR, leave: leave(TIMES), removed: 1160, em: 16, rest: REST })
+    expect(got.faults).toEqual([])
+    expect(got).toMatchObject({ frames: 12, depth: 0.6, removed: 1160, off: { 'shade:opacity': 0, 'arc:opacity': 0, 'words:opacity': 0, 'words:transform': 0 } })
+    expect(got.last).toMatchObject({ ms: 1100, shade: 0, arc: 0, words: 0 })
+    // Few frames, as a slow machine gives them, and the last of them before the sinking has ended: the same depth.
+    expect(leavingOf({ transitions: FOUR, leave: leave([0, 260, 610]), removed: 1150, em: 16, rest: REST })).toMatchObject({ frames: 3, depth: 0.6, faults: [] })
+    // Nodes that do not stand whole at rest, and words that stand lower: each goes from where it stood.
+    const rest = { shade: 0.9, arc: 0.8, words: 1, sunk: 5 }
+    expect(leavingOf({ transitions: FOUR, leave: leave(TIMES, 16, rest), removed: 1160, em: 16, rest })).toMatchObject({ depth: 1, faults: [] })
+  })
+
+  it('does not hold a leaving with a frame off its curve, without one of its transitions, or whose nodes never went', () => {
+    const bent = leave(TIMES)
+    bent[2].words += 0.1
+    expect(leavingOf({ transitions: FOUR, leave: bent, removed: 1160, em: 16, rest: REST }).faults).toEqual(['words:opacity stands 0.100 off its curve'])
+    const low = leave(TIMES)
+    low[3].sunk += 1.5
+    expect(leavingOf({ transitions: FOUR, leave: low, removed: 1160, em: 16, rest: REST }).faults).toEqual(['words:transform stands 1.500px off its curve'])
+    // The curve itself changed: frames of another curve do not stand on the one the browser names.
+    const other = leave(TIMES).map((f) => ({ ...f, arc: 1 - Math.min(1, f.ms / 700) }))
+    expect(leavingOf({ transitions: FOUR, leave: other, removed: 1160, em: 16, rest: REST }).faults).toHaveLength(1)
+    expect(leavingOf({ transitions: FOUR.slice(1), leave: leave(TIMES), removed: 1160, em: 16, rest: REST }).faults).toContain('no transition of arc:opacity')
+    expect(leavingOf({ transitions: FOUR, leave: leave(TIMES), removed: null, em: 16, rest: REST }).faults).toEqual(['the nodes never went'])
+    expect(leavingOf({ transitions: FOUR, leave: [], removed: -1, em: null, rest: null }).faults).toEqual(['the loader went without its leaving', '0 frames of the leaving: too few to tell'])
+    expect(leavingOf({ transitions: FOUR, leave: leave([0, 100]), removed: 1160, em: 16, rest: REST }).faults).toEqual(['2 frames of the leaving: too few to tell', 'the sinking is not past its half in the last frame: its end cannot be told'])
+    const steps = FOUR.map((t) => (t.on === 'words:opacity' ? { ...t, easing: 'steps(2)' } : t))
+    expect(leavingOf({ transitions: steps, leave: leave(TIMES), removed: 1160, em: 16, rest: REST }).faults).toEqual(['words:opacity has the timing function steps(2), which the tool does not know'])
+  })
+
+  it('reads the loader’s going on a true load as the page wrote it, and holds the nodes until the leaving has run', () => {
+    // Told to go 85 s after the page began; the nodes out 1161.2 ms later; one frame 10 ms before the telling, the next 29.3 ms after the going.
+    const got = { said: 85000, went: 1161.2, ahead: 84990, behind: 86190.5, leave: [] as unknown[] }
+    expect(goingOf(got, 1100)).toEqual({ said: 85000, went: 1161.2, frames: 0, before: 10, after: 29.3, faults: [] })
+    expect(goingOf({ ...got, leave: [{}, {}, {}] }, 1100)).toMatchObject({ frames: 3, faults: [] })
+    // Nodes that go before the longest transition has run are cut away in the middle of their fade.
+    expect(goingOf({ ...got, went: 900 }, 1100).faults).toEqual(['the nodes went 900 ms after they were told to go, before the 1100 ms of the leaving had run'])
+    expect(goingOf({ ...got, went: 900 }).faults).toEqual([])
+    expect(goingOf({ ...got, said: null, went: -1 }, 1100).faults).toEqual(['the nodes went without being told to go'])
+    expect(goingOf({ ...got, said: null, went: null }, 1100).faults).toEqual(['the loader was never told to go'])
+    expect(goingOf({ ...got, went: null }, 1100)).toMatchObject({ after: null, faults: ['the nodes never went'] })
+    expect(goingOf(null, 1100).faults).toEqual(['the page was gone before it could be read'])
+  })
+
+  it('reads the tab by the loader’s own name, on two light and two dark strips', () => {
+    expect(TAB).toEqual({ title: WORDS.name, side: 32, strips: ['#dee1e6', '#ffffff', '#202124', '#35363a'], share: 0.25 })
   })
 })

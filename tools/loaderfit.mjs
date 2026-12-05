@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // The pre-loader's fit, measured in a real browser on the built page (Order 694).
 //
-//   node tools/loaderfit.mjs [--part=sweep,fresh,stills,notice] [--sizes=1280x720,390x844] [--dist=dist] [--out=out/loaderfit]
+//   node tools/loaderfit.mjs [--part=sweep,fresh,stills,notice,first,load,tab] [--sizes=1280x720,390x844] [--dist=dist]
+//                            [--before=<dist of another head>] [--out=out/loaderfit]
 //
 // What it holds, for every window it is led through:
 //   meet     text boxes of the loader that meet the arc round the glass (and so the glass in it) or the base   (0)
@@ -30,6 +31,17 @@
 //            a row as well: what it shows is counted as in the sweep, printed and written down with the rest.
 //   notice   the notice of a page that stays on its still (src/ui/cannot.ts), in both its words: a page that is given
 //            no WebGL2, and the same page in a tab that drew the globe before. Asked for by name; see `noticePart`.
+//   first    the first paint: at each window of NAMED a fresh load with the scripts held, a first and a second one,
+//            watched by the page's own frames from the first on. The loader is shown and told the glass in the first
+//            frame, and no box of its text moves after it. Asked for by name; see `firstPart`.
+//   load     the true loads, at the windows of LOADS: no request is held and nothing the loader shows is set, the
+//            page counts to 100 by itself. Every state it shows is counted as in the sweep; when it told its loader
+//            to go and when the nodes went is read as the page wrote it. The leaving itself is held frame by frame
+//            against the curves of its transitions on the held page, SET BY THE TOOL as the loader's script sets it;
+//            with --before=<dist of another head> it is held against that page's leaving as well. Asked for by name;
+//            see `loadPart`.
+//   tab      the tab: the title read from the document, the icon read from its link and drawn by the browser at 16
+//            and at 32px on light and on dark strips (tab.png). Asked for by name; see `tabPart`.
 //
 // THE LAST LINE says `all rows hold` only where no row of any part that ran counted against it: no meet, no near, no
 // clip and no other fault (`failedOf`, `wordOf`). Else it says `FAILED: n rows`, and the tool ends with 1.
@@ -42,7 +54,7 @@ import { launch } from './lib/browser.mjs'
 import { serve } from './lib/server.mjs'
 import { rel } from './lib/paths.mjs'
 
-const KNOWN = ['part', 'sizes', 'dist', 'out', 'stills']
+const KNOWN = ['part', 'sizes', 'dist', 'out', 'stills', 'before']
 const args = process.argv.slice(2)
 /** The tool is run with the switches it knows and with no other. */
 function knownSwitches() {
@@ -290,12 +302,12 @@ function placeOf(info, base, word) {
   return '?'
 }
 
-async function open(browser, url, [w, h], init) {
+async function open(browser, url, [w, h], ...inits) {
   const context = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 })
   const page = await context.newPage()
   const errors = []
   page.on('pageerror', (e) => errors.push(String(e).slice(0, 200)))
-  if (init) await context.addInitScript(init)
+  for (const init of inits) if (init) await context.addInitScript(init)
   // The page's scripts are held: the loader stands, and the tool says what it shows.
   await page.route('**/assets/*.js', () => new Promise(() => {}))
   await page.goto(url, { waitUntil: 'commit' })
@@ -872,6 +884,576 @@ async function noticePart(browser, url, out, only, stills, report) {
   return failed
 }
 
+// The first paint, the true loads with the loader's leaving, and the tab (Order 694, the proofs d, e and f).
+
+/** The page's own measure, set before its first script: the watches of the parts first and load call it at a frame. */
+const IN_PAGE = `window.fitInPage = ${inPage}`
+/** A second load is told to the page as the page itself tells it: by the mark in the window's name. */
+const markAgain = () => {
+  try {
+    window.name = 'again:1'
+  } catch {}
+}
+
+/**
+ * Set before the page's first script: what every frame from the first on shows of the loader. The time, whether the
+ * loader is shown, whether the page's first script has told it the glass, whether its face is loaded, and the boxes of
+ * its text (null where they are the boxes of the frame before).
+ */
+const firstWatch = () => {
+  const out = (window.fitFirst = { frames: [], paints: {}, stop: false })
+  try {
+    new PerformanceObserver((list) => {
+      for (const e of list.getEntries()) out.paints[e.name] = +e.startTime.toFixed(1)
+    }).observe({ type: 'paint', buffered: true })
+  } catch {}
+  let was = ''
+  const tick = (t) => {
+    const pre = document.getElementById('pre')
+    const shown = !!pre && !pre.hidden
+    let info = null
+    try {
+      info = shown ? window.fitInPage() : null
+    } catch {}
+    const boxes = info ? info.boxes.map((b) => [b.x, b.y, b.r, b.b].map((v) => +v.toFixed(2))) : []
+    const key = JSON.stringify(boxes)
+    out.frames.push({ t: +t.toFixed(1), shown, placed: shown && pre.style.getPropertyValue('--gx') !== '', face: [...document.fonts].some((f) => /Jost Pre/.test(f.family) && f.status === 'loaded'), boxes: key === was ? null : boxes })
+    was = key
+    if (out.frames.length < 1200 && !out.stop) requestAnimationFrame(tick)
+  }
+  requestAnimationFrame(tick)
+}
+
+/**
+ * The first paint, by the page's own frames (`firstWatch`). It holds where the loader is shown in the first frame and
+ * is told the glass there already, and where every frame from the first with the loader's face on has the same boxes
+ * within 1px: no word is painted in one place and then in another. `unseen` counts the frames in which the loader is
+ * shown and its face is not yet loaded (the sheet asks the browser to paint no letter until it is), and `early` is how
+ * far the boxes of those frames stand from the first frame with the face, px.
+ */
+export function firstPaint(frames) {
+  const faults = []
+  const shownAt = frames.findIndex((f) => f.shown)
+  const seenAt = frames.findIndex((f) => f.shown && f.face)
+  const first = shownAt < 0 ? null : frames[shownAt]
+  if (shownAt < 0) faults.push('the loader is in no frame')
+  else if (shownAt > 0) faults.push(`the loader comes in frame ${shownAt + 1}, not in the first`)
+  if (first && !first.placed) faults.push('the first frame is painted before the page told the loader the glass')
+  if (first && seenAt < 0) faults.push('the loader\'s face is loaded in no frame')
+  // The boxes of every frame: a frame without boxes of its own has those of the frame before.
+  const all = []
+  let now = []
+  for (const f of frames) {
+    if (f.boxes) now = f.boxes
+    all.push(f.shown ? now : [])
+  }
+  const ref = seenAt < 0 ? [] : all[seenAt]
+  if (seenAt >= 0 && !ref.length) faults.push('the first frame with the loader\'s face has no words')
+  const far = (boxes) => (boxes.length !== ref.length ? Infinity : Math.max(0, ...boxes.flatMap((b, j) => b.map((v, k) => Math.abs(v - ref[j][k])))))
+  let most = 0
+  let at = -1
+  let early = 0
+  let went = false
+  for (let i = Math.max(0, shownAt); seenAt >= 0 && i < frames.length; i++) {
+    if (!frames[i].shown) {
+      went = true
+      continue
+    }
+    const d = far(all[i])
+    if (i < seenAt) early = Math.max(early, d)
+    else if (d > most) {
+      most = d
+      at = i
+    }
+  }
+  if (went) faults.push('the loader goes out of the page')
+  if (most === Infinity) faults.push(`the count of text boxes changes in frame ${at + 1}`)
+  else if (most > 1) faults.push(`a box moves by ${most.toFixed(2)}px in frame ${at + 1}`)
+  return {
+    frames: frames.length,
+    shownAt,
+    seenAt,
+    placed: !!first?.placed,
+    boxes: ref.length,
+    moved: most === Infinity ? null : +most.toFixed(2),
+    unseen: seenAt < 0 ? 0 : seenAt - shownAt,
+    early: early === Infinity ? null : +early.toFixed(2),
+    ms: frames.length ? +(frames[frames.length - 1].t - frames[0].t).toFixed(0) : 0,
+    faults,
+  }
+}
+
+/** THE FIRST PAINT: a fresh load at each named window with the scripts held, a first and a second one, watched from its first frame until the picture is whole and 30 frames more. */
+async function firstPart(browser, url, only, report) {
+  let failed = 0
+  report.first = []
+  for (const size of only ? sizesOf(only) : NAMED) {
+    for (const again of [false, true]) {
+      const { context, page } = await open(browser, url, size, IN_PAGE, firstWatch, again ? markAgain : null)
+      await pictureIn(page)
+      await frames(page, 30)
+      const got = await page.evaluate(() => {
+        window.fitFirst.stop = true
+        return window.fitFirst
+      })
+      const marked = (await page.evaluate(inPage))?.again ?? false
+      await context.close()
+      const row = { w: size[0], h: size[1], again, marked, ...firstPaint(got.frames), firstFrame: got.frames[0]?.t ?? null, paints: got.paints }
+      if (marked !== again) row.faults.push(`the mark of a second load is ${marked}`)
+      // The browser's own word for its first paint: no paint came before the first frame the tool saw.
+      const paint = got.paints['first-paint']
+      if (paint !== undefined && row.firstFrame !== null && paint < row.firstFrame - 0.5) row.faults.push(`the browser painted at ${paint} ms, before the first frame the tool saw (${row.firstFrame} ms)`)
+      report.first.push(row)
+      if (row.faults.length) failed++
+      console.log(`${row.faults.length ? 'FAIL ' : 'ok   '}FIRST ${`${size[0]}x${size[1]}`.padEnd(10)} ${again ? 'second' : 'first '} load: ${row.frames} frames in ${row.ms} ms (the first at ${row.firstFrame} ms, the browser's first paint at ${paint ?? 'no time'} ms); the loader in frame ${row.shownAt + 1}, told the glass there: ${row.placed}; its face on from frame ${row.seenAt + 1}${row.unseen ? ` (${row.unseen} frames before it paint no letter; their boxes stand ${row.early ?? 'a line'}px off)` : ''}; ${row.boxes} boxes, moved from there on by ${row.moved ?? 'a line'}px at the most${row.faults.length ? ` | ${row.faults.join('; ')}` : ''}`)
+    }
+  }
+  return failed
+}
+
+/** A timing function as the browser names it (linear, ease, cubic-bezier(a, b, c, d)), as a function of the share of the time; null where it is none of these. */
+export function easeOf(text) {
+  const named = { linear: [0, 0, 1, 1], ease: [0.25, 0.1, 0.25, 1], 'ease-in': [0.42, 0, 1, 1], 'ease-out': [0, 0, 0.58, 1], 'ease-in-out': [0.42, 0, 0.58, 1] }
+  const m = /^cubic-bezier\(([^)]+)\)$/.exec(String(text).trim())
+  const p = named[String(text).trim()] ?? (m ? m[1].split(',').map(Number) : null)
+  if (!p || p.length !== 4 || p.some((v) => !Number.isFinite(v))) return null
+  const [x1, y1, x2, y2] = p
+  const at = (a, b, s) => 3 * a * s * (1 - s) ** 2 + 3 * b * s * s * (1 - s) + s ** 3
+  return (x) => {
+    if (x <= 0) return 0
+    if (x >= 1) return 1
+    let lo = 0
+    let hi = 1
+    for (let i = 0; i < 48; i++) {
+      const mid = (lo + hi) / 2
+      if (at(x1, x2, mid) < x) lo = mid
+      else hi = mid
+    }
+    return at(y1, y2, (lo + hi) / 2)
+  }
+}
+
+/** What leaves, and by what: the shade, the arc and the words go out of sight, and the words sink as they go. */
+export const LEAVING = ['shade:opacity', 'arc:opacity', 'words:opacity', 'words:transform']
+/** How far a frame of the leaving may stand from its curve: in opacity, and in px for the sinking. */
+export const LEAVING_OFF = { opacity: 0.02, px: 0.3 }
+
+/**
+ * The loader's leaving, by the page's own frames (`loadWatch`). `transitions` are the browser's own transitions of the
+ * three nodes as it names them (duration, delay, timing function); `rest` is what the three showed in the last frame
+ * before they were told to go (their opacities, and how far down the words stood, px); each frame of `leave` holds what
+ * was painted and how far into each transition the frame stood. It holds where the browser names all four transitions
+ * of LEAVING, where every frame stands on the curve of its transition, and where the nodes go out of the page in the
+ * end. `depth` is how far the words sink in the end, in em of their own size.
+ */
+export function leavingOf({ transitions, leave, removed, em, rest }) {
+  const faults = []
+  const all = leave ?? []
+  const was = { shade: 1, arc: 1, words: 1, sunk: 0, ...(rest ?? {}) }
+  const by = Object.fromEntries((transitions ?? []).map((t) => [t.on, t]))
+  for (const name of LEAVING) {
+    if (!by[name]) faults.push(`no transition of ${name}`)
+    else if (!easeOf(by[name].easing)) faults.push(`${name} has the timing function ${by[name].easing}, which the tool does not know`)
+  }
+  if (removed === null || removed === undefined) faults.push('the nodes never went')
+  else if (removed < 0) faults.push('the loader went without its leaving')
+  if (all.length < 3) faults.push(`${all.length} frames of the leaving: too few to tell`)
+  // How far into each transition a frame stands, as a share of its time. A transition the browser no longer names
+  // has run out; one it has not named yet has not begun.
+  const seen = new Set()
+  const shares = all.map((f) =>
+    Object.fromEntries(
+      LEAVING.map((name) => {
+        const t = by[name]
+        const into = f.at?.[name]
+        if (into !== undefined && into !== null) seen.add(name)
+        return [name, !t ? 0 : into === undefined || into === null ? (seen.has(name) ? 1 : 0) : t.duration > 0 ? Math.min(1, Math.max(0, (into - t.delay) / t.duration)) : 1]
+      }),
+    ),
+  )
+  // The sinking has no end the tool knows ahead: it is read from the last frame, by that frame's own share of the curve.
+  const sinkEase = by['words:transform'] ? easeOf(by['words:transform'].easing) : null
+  const last = all[all.length - 1]
+  const lastShare = last && sinkEase ? sinkEase(shares[all.length - 1]['words:transform']) : 0
+  const depth = last && lastShare > 0.5 ? (last.sunk - was.sunk) / lastShare : null
+  if (all.length && sinkEase && depth === null) faults.push('the sinking is not past its half in the last frame: its end cannot be told')
+  const off = Object.fromEntries(LEAVING.map((name) => [name, 0]))
+  all.forEach((f, i) => {
+    for (const name of LEAVING) {
+      const ease = by[name] ? easeOf(by[name].easing) : null
+      if (!ease) continue
+      const [node, what] = name.split(':')
+      const share = ease(shares[i][name])
+      if (what === 'opacity') off[name] = Math.max(off[name], Math.abs(f[node] - was[node] * (1 - share)))
+      else if (depth !== null) off[name] = Math.max(off[name], Math.abs(f.sunk - was.sunk - depth * share))
+    }
+  })
+  for (const name of LEAVING) {
+    const px = name.endsWith(':transform')
+    if (off[name] > (px ? LEAVING_OFF.px : LEAVING_OFF.opacity)) faults.push(`${name} stands ${off[name].toFixed(3)}${px ? 'px' : ''} off its curve`)
+  }
+  return {
+    frames: all.length,
+    off: Object.fromEntries(LEAVING.map((name) => [name, +off[name].toFixed(4)])),
+    depth: depth !== null && em ? +(depth / em).toFixed(3) : null,
+    rest: was,
+    last: last ? { ms: last.ms, shade: last.shade, arc: last.arc, words: last.words } : null,
+    removed: removed ?? null,
+    faults,
+  }
+}
+
+/** The leaving in one line, as the browser names its transitions. */
+const leavingLine = (transitions) =>
+  [...LEAVING, ...(transitions ?? []).map((t) => t.on).filter((on) => !LEAVING.includes(on))]
+    .map((name) => {
+      const t = (transitions ?? []).find((x) => x.on === name)
+      return t ? `${name} ${t.duration}ms ${t.easing}${t.delay ? ` after ${t.delay}ms` : ''}` : `${name} none`
+    })
+    .join(', ')
+
+/**
+ * Set before the page's first script: every state the loader shows on its way (a new one whenever the number, the
+ * step, the mark of a second load or the place the page told it changes), what its three nodes show at rest, and from
+ * the moment the loader is told to go every frame of its leaving. The moment itself (`said`) and the moment its nodes
+ * are out of the page (`went`, ms after `said`) are read as the page writes them and not by frames: a page whose own
+ * picture is slow to draw may paint no frame in between. `ahead` is the last frame before the loader was told to go,
+ * `behind` the first after its nodes went.
+ */
+const loadWatch = () => {
+  const out = (window.fitLoad = { states: [], leave: [], transitions: [], rest: null, mark: null, removed: null, em: null, told: '', busy: false, title: '', said: null, went: null, ahead: null, behind: null })
+  const known = {}
+  let was = ''
+  let pre = null
+  new MutationObserver(() => {
+    pre = document.getElementById('pre') ?? pre
+    if (!pre) return
+    if (out.said === null && pre.isConnected && pre.dataset.pre === 'out') out.said = +performance.now().toFixed(1)
+    if (out.went === null && !pre.isConnected) out.went = out.said === null ? -1 : +(performance.now() - out.said).toFixed(1)
+  }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-pre'] })
+  const tick = (t) => {
+    pre = document.getElementById('pre') ?? pre
+    if (pre && !pre.isConnected) {
+      out.removed = out.mark === null ? -1 : +(t - out.mark).toFixed(1)
+      out.behind = +t.toFixed(1)
+      out.title = document.title
+      return
+    }
+    if (pre && !pre.hidden) {
+      const el = { shade: pre.querySelector('.pre-veil'), arc: pre.querySelector('.pre-ring'), words: pre.querySelector('.pre-col') }
+      const look = (k) => (el[k] ? getComputedStyle(el[k]) : null)
+      const of = (k) => +(look(k)?.opacity ?? 1)
+      const seen = { shade: of('shade'), arc: of('arc'), words: of('words'), sunk: el.words ? +new DOMMatrixReadOnly(look('words').transform).m42.toFixed(3) : 0 }
+      if (pre.dataset.pre === 'out') {
+        if (out.mark === null) out.mark = t
+        const nameOf = (a) => `${Object.keys(el).find((k) => el[k] === a.effect.target)}:${a.transitionProperty}`
+        const moves = pre.getAnimations({ subtree: true }).filter((a) => a.transitionProperty && a.effect && Object.values(el).includes(a.effect.target))
+        for (const a of moves) {
+          const name = nameOf(a)
+          if (known[name]) continue
+          const timing = a.effect.getTiming()
+          // The browser keeps a transition's timing function on its first keyframe, or on the effect.
+          const curve = [timing.easing, a.effect.getKeyframes()[0]?.easing].find((e) => e && e !== 'linear') ?? 'linear'
+          known[name] = { on: name, duration: timing.duration, delay: timing.delay, easing: curve }
+          out.transitions = Object.values(known).sort((p, q) => (p.on < q.on ? -1 : 1))
+        }
+        if (out.em === null && el.words) out.em = parseFloat(look('words').fontSize)
+        out.leave.push({ ms: +(t - out.mark).toFixed(1), ...seen, at: Object.fromEntries(moves.map((a) => [nameOf(a), a.currentTime === null ? null : +Number(a.currentTime).toFixed(1)])) })
+      } else {
+        out.rest = seen
+        out.ahead = +t.toFixed(1)
+        if (!out.busy) {
+          const told = ['--gx', '--gy', '--gr', '--gb'].map((k) => pre.style.getPropertyValue(k)).join(' ')
+          const n = document.getElementById('pre-n')?.textContent ?? ''
+          const step = document.getElementById('pre-step')?.textContent ?? ''
+          const key = [n, step, pre.dataset.again ?? '', told, innerWidth, innerHeight].join('|')
+          if (key !== was) {
+            was = key
+            out.told = told
+            let info = null
+            try {
+              info = window.fitInPage()
+            } catch {}
+            if (info) out.states.push({ t: +t.toFixed(1), n, step, told, info })
+          }
+        }
+      }
+    }
+    requestAnimationFrame(tick)
+  }
+  requestAnimationFrame(tick)
+}
+
+/** The windows of the two true loads. */
+export const LOADS = sizesOf('1280x720,390x844')
+
+/** The base's box in the page's picture, photographed until it is whole: as wide as the glass at the least and ending under it. */
+async function baseWhole(page, arc, w, h) {
+  let base = null
+  for (let i = 0; i < 8; i++) {
+    base = await basePhoto(page, arc, w, h)
+    if (base && base.right - base.left > arc.r && base.bottom > arc.y + arc.r) break
+    await new Promise((r) => setTimeout(r, 300))
+  }
+  return base
+}
+
+/**
+ * One true load: no request is held and nothing the loader shows is set. The page counts to 100 by itself and the
+ * loader leaves. While it counts, the base is measured from the page's own picture (the loader is out of sight for
+ * that photograph), again whenever the page tells the loader another place.
+ */
+async function trueLoad(browser, url, [w, h]) {
+  const context = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 })
+  await context.addInitScript(IN_PAGE)
+  await context.addInitScript(loadWatch)
+  const page = await context.newPage()
+  const errors = []
+  page.on('pageerror', (e) => errors.push(String(e).slice(0, 200)))
+  const began = Date.now()
+  await page.goto(url, { waitUntil: 'commit' })
+  const bases = {}
+  for (;;) {
+    const now = await page.evaluate(() => ({ told: window.fitLoad.told, mark: window.fitLoad.mark !== null, removed: window.fitLoad.removed !== null })).catch(() => null)
+    if (!now || now.removed || Date.now() - began > 600000) break
+    if (!now.mark && now.told && !(now.told in bases)) {
+      bases[now.told] = null
+      try {
+        await pictureIn(page)
+        const info = await page.evaluate(inPage)
+        await page.evaluate(() => (window.fitLoad.busy = true))
+        if (info) bases[now.told] = await baseWhole(page, info.arc, w, h)
+      } catch {}
+      await page.evaluate(() => (window.fitLoad.busy = false)).catch(() => {})
+    }
+    await new Promise((r) => setTimeout(r, 250))
+  }
+  const got = await page.evaluate(() => window.fitLoad).catch(() => null)
+  await context.close()
+  return { got, bases, errors, seconds: +((Date.now() - began) / 1000).toFixed(1) }
+}
+
+/** What a true load showed on its way to the mark, counted as the sweep counts. */
+function loadRow([w, h], { got, bases, errors, seconds }) {
+  const faults = []
+  const states = got?.states ?? []
+  const sum = { meet: 0, near: 0, clip: 0, over: 0 }
+  let least = Infinity
+  let lines = 0
+  let noBase = 0
+  for (const s of states) {
+    const base = bases[s.told] ?? null
+    if (!base) noBase++
+    const j = judge(s.info, base)
+    for (const k of Object.keys(sum)) sum[k] += j[k]
+    least = Math.min(least, j.least)
+    lines = Math.max(lines, j.lines)
+  }
+  // The owner's words: the headline, the two sentences and the thanks, from the first state to the last before the mark.
+  const own = (s) => s.info.boxes.filter((b) => ['head', 'body', 'thanks'].includes(b.word))
+  let still = 0
+  if (states.length) {
+    const a = own(states[0])
+    for (const s of states) {
+      const b = own(s)
+      if (a.length !== b.length) still = Infinity
+      else a.forEach((x, i) => ['x', 'y', 'r', 'b'].forEach((k) => (still = Math.max(still, Math.abs(x[k] - b[i][k])))))
+    }
+  }
+  const steps = states.map((s) => s.step).filter((s, i, all) => s !== all[i - 1])
+  const numbers = states.map((s) => Number(s.n))
+  const told = [...new Set(states.map((s) => s.told))]
+  if (!got) faults.push('the page was gone before it could be read')
+  if (!states.length) faults.push('the loader showed no state')
+  if (states.length && Math.max(...numbers) !== 100) faults.push(`the number reached ${Math.max(...numbers)}`)
+  if (numbers.some((n, i) => i && n < numbers[i - 1])) faults.push('the number went back')
+  if (sum.meet + sum.near + sum.clip + sum.over) faults.push('a box meets the globe, stands inside the margin, is cut or lies on another')
+  if (noBase) faults.push(`no base found in the picture for ${noBase} states`)
+  if (states.length && lines !== 1) faults.push(`the step stands in ${lines} lines`)
+  if (still > 1) faults.push(`the owner's words move by ${still === Infinity ? 'a line' : `${still.toFixed(2)}px`}`)
+  if (states.some((s) => s.info.again)) faults.push('the page carries the mark of a second load')
+  if (errors.length) faults.push(`page errors: ${errors.join(' | ')}`)
+  return { w, h, seconds, states: states.length, reached: states.length ? Math.max(...numbers) : null, steps, ...sum, lines, least: Number.isFinite(least) ? least : 0, told, still: still === Infinity ? null : +still.toFixed(2), title: got?.title ?? '', faults }
+}
+
+const leavingWords = (key, l, transitions, end = '') =>
+  `${key} ${l.frames} frames; ${leavingLine(transitions)}; at rest shade ${l.rest.shade}, arc ${l.rest.arc}, words ${l.rest.words}; farthest from its curve: ${LEAVING.map((n) => `${n} ${l.off[n]}${n.endsWith(':transform') ? 'px' : ''}`).join(', ')}; the words sink ${l.depth} em; the last frame ${l.last ? `${l.last.ms} ms after the first: shade ${l.last.shade}, arc ${l.last.arc}, words ${l.last.words}` : 'none'}${end}${l.faults.length ? ` | ${l.faults.join('; ')}` : ''}`
+
+/**
+ * The loader's going on a true load, as the page wrote it (`loadWatch`): when it told its nodes to go, when they were
+ * out of the page, and how many frames the page drew in between. `longest` is the time the longest transition of the
+ * leaving takes, as the browser names it: nodes that go before it has run are cut away in the middle of their fade.
+ * `before` is how long before the telling the page's last frame stood, `after` how long after the going its next.
+ */
+export function goingOf(got, longest) {
+  const faults = []
+  const said = got?.said ?? null
+  const went = got?.went ?? null
+  if (!got) faults.push('the page was gone before it could be read')
+  else if (went !== null && went < 0) faults.push('the nodes went without being told to go')
+  else if (said === null) faults.push('the loader was never told to go')
+  else if (went === null) faults.push('the nodes never went')
+  else if (typeof longest === 'number' && went < longest) faults.push(`the nodes went ${went} ms after they were told to go, before the ${longest} ms of the leaving had run`)
+  const told = said !== null && went !== null && went >= 0
+  return {
+    said,
+    went,
+    frames: got?.leave?.length ?? 0,
+    before: said !== null && (got?.ahead ?? null) !== null ? +(said - got.ahead).toFixed(1) : null,
+    after: told && (got?.behind ?? null) !== null ? +(got.behind - said - went).toFixed(1) : null,
+    faults,
+  }
+}
+
+const goingWords = (key, g, longest) =>
+  `${key} reached by the page: told to go ${g.said === null ? 'never' : `${(g.said / 1000).toFixed(1)} s after the page began`}; its nodes out of the page ${g.went === null ? 'never' : g.went < 0 ? 'untold' : `${g.went} ms later`} (the longest transition of the leaving takes ${longest ?? 'an unknown count of'} ms); the page drew ${g.frames} frame${g.frames === 1 ? '' : 's'} in between${g.before !== null && g.after !== null ? `: its last frame before stood ${g.before} ms before the telling, its next ${g.after} ms after the going` : ''}${g.faults.length ? ` | ${g.faults.join('; ')}` : ''}`
+
+/** The time the longest transition of the leaving takes, as the browser names them; null where it names none. */
+const longestOf = (transitions) => {
+  const all = (transitions ?? []).filter((t) => LEAVING.includes(t.on)).map((t) => t.delay + t.duration)
+  return all.length ? Math.max(...all) : null
+}
+
+/**
+ * The leaving by frames, SET BY THE TOOL. On the page whose scripts are held the loader stands as the first paint
+ * shows it, and the tool tells its nodes to go by the two lines the loader's own script tells them by
+ * (src/loader/index.ts, `fade`: aria-hidden, and data-pre set to out). That page draws nothing else, so every frame
+ * of the leaving is seen; it is watched until the browser names no transition of the three nodes any more.
+ */
+async function leavingSet(browser, url, size) {
+  const { context, page, errors } = await open(browser, url, size, IN_PAGE, loadWatch)
+  await pictureIn(page)
+  await frames(page, 6)
+  await page.evaluate(() => {
+    const pre = document.getElementById('pre')
+    pre.setAttribute('aria-hidden', 'true')
+    pre.dataset.pre = 'out'
+  })
+  const began = Date.now()
+  let got = null
+  for (;;) {
+    got = await page.evaluate(() => window.fitLoad)
+    const run = got.transitions.length > 0 && got.leave.length >= 6 && got.leave.slice(-3).every((f) => !Object.keys(f.at).length)
+    if (run || Date.now() - began > 8000) break
+    await new Promise((r) => setTimeout(r, 100))
+  }
+  await context.close()
+  return { ...got, removed: got.leave.length ? got.leave[got.leave.length - 1].ms : null, errors }
+}
+
+/**
+ * THE TRUE LOADS AND THE LEAVING. At each window of LOADS the built page is opened as a visitor opens it. LOAD: every
+ * state the page itself reached on its way to 100 is counted as the sweep counts, with the base measured from that
+ * page's picture; the headline, the sentences and the thanks stand still from the first state to the mark. GOING: when
+ * that page told its loader to go and when the nodes were out of the page, as the page wrote it, and how many frames
+ * it drew in between; where they are three or more they are held against the curves as well. LEAVING: the frames of
+ * the leaving on the held page, set by the tool (`leavingSet`), each held against the curve of its transition. With
+ * --before=<dist of another head> GOING and LEAVING run on that page too, and UNCHANGED holds the two leavings equal:
+ * the same transitions of the three nodes, each with its time and its curve, the same look at rest and the same depth
+ * of the sinking.
+ */
+async function loadPart(browser, url, beforeUrl, only, report) {
+  let failed = 0
+  report.load = []
+  for (const size of only ? sizesOf(only) : LOADS) {
+    const key = `${size[0]}x${size[1]}`.padEnd(10)
+    const run = await trueLoad(browser, url, size)
+    const row = loadRow(size, run)
+    const set = await leavingSet(browser, url, size)
+    const leaving = leavingOf(set)
+    const longest = longestOf(set.transitions)
+    const going = goingOf(run.got, longest)
+    // The page's own frames of its leaving, where it drew enough of them to tell.
+    const own = going.frames >= 3 ? leavingOf({ ...run.got, removed: run.got.went }) : null
+    const entry = { ...row, going, own: own ? { ...own, transitions: run.got.transitions, byFrame: run.got.leave } : null, leaving: { ...leaving, transitions: set.transitions, em: set.em, byFrame: set.leave, errors: set.errors } }
+    if (set.errors.length) leaving.faults.push(`page errors: ${set.errors.join(' | ')}`)
+    failed += [row.faults, going.faults, own?.faults ?? [], leaving.faults].filter((f) => f.length).length
+    console.log(`${row.faults.length ? 'FAIL ' : 'ok   '}LOAD ${key} reached by the page: ${row.reached} in ${row.seconds} s, ${row.states} states; meet ${row.meet} near ${row.near} clip ${row.clip} over ${row.over}, step lines ${row.lines}, least ${row.least}; the page told the loader ${row.told.length} place${row.told.length === 1 ? '' : 's'}; headline, sentences and thanks moved ${row.still ?? 'a line'}px from the first state to the mark; title "${row.title}"${row.faults.length ? ` | ${row.faults.join('; ')}` : ''}`)
+    console.log(`     steps: ${row.steps.join(' > ')}`)
+    console.log(`     told: ${row.told.join(' | ')}`)
+    console.log(`${going.faults.length ? 'FAIL ' : 'ok   '}GOING ${goingWords(key, going, longest)}`)
+    if (own) console.log(`${own.faults.length ? 'FAIL ' : 'ok   '}GOING ${key} by the page's own frames: ${leavingWords('', own, run.got.transitions).trim()}`)
+    else console.log(`     the page drew too few frames of its own leaving to judge them by the curves (${going.frames}); the row LEAVING judges them, set by the tool`)
+    console.log(`${leaving.faults.length ? 'FAIL ' : 'ok   '}LEAVING ${leavingWords(key, leaving, set.transitions, `; set by the tool on the held page, watched for ${set.removed} ms`)}`)
+    if (beforeUrl) {
+      const was = await trueLoad(browser, beforeUrl, size)
+      const wasSet = await leavingSet(browser, beforeUrl, size)
+      const old = leavingOf(wasSet)
+      const oldLongest = longestOf(wasSet.transitions)
+      const oldGoing = goingOf(was.got, oldLongest)
+      entry.before = { seconds: was.seconds, going: oldGoing, leaving: { ...old, transitions: wasSet.transitions, em: wasSet.em, byFrame: wasSet.leave } }
+      console.log(`     BEFORE  GOING ${goingWords(key, oldGoing, oldLongest)}`)
+      console.log(`     BEFORE  LEAVING ${leavingWords(key, old, wasSet.transitions, `; set by the tool on the held page, watched for ${wasSet.removed} ms`)}`)
+      const same = JSON.stringify(set.transitions) === JSON.stringify(wasSet.transitions) && LEAVING.every((name) => set.transitions.some((t) => t.on === name))
+      const depth = leaving.depth !== null && old.depth !== null && Math.abs(leaving.depth - old.depth) <= 0.01
+      const rest = ['shade', 'arc', 'words'].every((k) => Math.abs(leaving.rest[k] - old.rest[k]) <= 0.005)
+      const bad = !same || !depth || !rest || old.faults.length > 0 || oldGoing.faults.length > 0
+      entry.unchanged = { transitions: same, depth, rest, before: [...old.faults, ...oldGoing.faults] }
+      if (bad) failed++
+      console.log(`${bad ? 'FAIL ' : 'ok   '}UNCHANGED ${key} the transitions of the leaving are ${same ? `the same ${set.transitions.length}` : 'NOT the same'} on both pages; at rest the three stand ${rest ? 'as before' : 'NOT as before'}; the words sink ${leaving.depth} em here and ${old.depth} em there; the nodes go ${going.went} ms after the telling here and ${oldGoing.went} ms there; frames of the page in between ${going.frames} here and ${oldGoing.frames} there${entry.unchanged.before.length ? ` | the page before: ${entry.unchanged.before.join('; ')}` : ''}`)
+    }
+    report.load.push(entry)
+  }
+  return failed
+}
+
+/** The tab: its title, the strips of a browser's tab bar the sign is held against (two light, two dark), and the least share of the sign's pixels that stand out on a strip at 3 to 1 or more. */
+export const TAB = { title: 'Snow Globe Seasons', side: 32, strips: ['#dee1e6', '#ffffff', '#202124', '#35363a'], share: 0.25 }
+
+/**
+ * THE TAB. The title is read from the document. The page has one icon link, a PNG as a data address; its width and
+ * height are read from the file. The browser draws it at 16 and at 32px on each strip of TAB, and that picture is
+ * written 8 times enlarged (tab.png). On each strip, at 16px: the share of the sign's pixels that stand out against
+ * the strip at 3 to 1 or more.
+ */
+async function tabPart(browser, url, out, report) {
+  const { context, page } = await open(browser, url, [1280, 720])
+  const got = await page.evaluate(() => ({ title: document.title, icons: [...document.querySelectorAll('link[rel~="icon"]')].map((l) => l.getAttribute('href') ?? '') }))
+  await context.close()
+  const faults = []
+  if (got.title !== TAB.title) faults.push(`the title is "${got.title}"`)
+  if (got.icons.length !== 1) faults.push(`${got.icons.length} icon links`)
+  const m = /^data:image\/png;base64,([A-Za-z0-9+/]+=*)$/.exec(got.icons[0] ?? '')
+  if (!m) faults.push('the icon is no PNG as a data address')
+  const row = { title: got.title, links: got.icons.length, bytes: 0, width: 0, height: 0, strips: [], faults }
+  if (m) {
+    const png = Buffer.from(m[1], 'base64')
+    const meta = await sharp(png).metadata()
+    Object.assign(row, { bytes: png.length, width: meta.width, height: meta.height })
+    if (meta.format !== 'png' || meta.width !== TAB.side || meta.height !== TAB.side) faults.push(`the icon is ${meta.format}, ${meta.width} by ${meta.height}px`)
+    // A strip is 96 by 48px: the sign at 16px from (12, 16) and at 32px from (48, 8), drawn by the browser.
+    const html = `<!doctype html><body style="margin:0;display:flex">${TAB.strips.map((c) => `<div style="position:relative;width:96px;height:48px;background:${c}"><img src="${got.icons[0]}" width="16" height="16" style="position:absolute;left:12px;top:16px"><img src="${got.icons[0]}" width="32" height="32" style="position:absolute;left:48px;top:8px"></div>`).join('')}</body>`
+    const strip = await browser.newContext({ viewport: { width: 96 * TAB.strips.length, height: 48 }, deviceScaleFactor: 1 })
+    const sheet = await strip.newPage()
+    await sheet.setContent(html)
+    await sheet.evaluate(() => Promise.all([...document.images].map((img) => img.decode())))
+    const shot = await sheet.screenshot()
+    await strip.close()
+    const { data, info } = await sharp(shot).removeAlpha().raw().toBuffer({ resolveWithObject: true })
+    await sharp(shot).resize({ width: info.width * 8, kernel: 'nearest' }).png().toFile(path.join(out, 'tab.png'))
+    TAB.strips.forEach((colour, i) => {
+      const back = [1, 3, 5].map((k) => parseInt(colour.slice(k, k + 2), 16))
+      let drawn = 0
+      let strong = 0
+      for (let y = 16; y < 32; y++) {
+        for (let x = i * 96 + 12; x < i * 96 + 28; x++) {
+          const at = (y * info.width + x) * 3
+          const px = [data[at], data[at + 1], data[at + 2]]
+          if (Math.max(...px.map((v, k) => Math.abs(v - back[k]))) <= 6) continue
+          drawn++
+          const [a, b] = [luminance(...px), luminance(...back)]
+          if ((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) >= 3) strong++
+        }
+      }
+      row.strips.push({ colour, drawn, strong, share: drawn ? +(strong / drawn).toFixed(3) : 0 })
+      if (!drawn || strong / drawn < TAB.share) faults.push(`on ${colour} ${strong} of ${drawn} pixels stand out`)
+    })
+  }
+  report.tab = row
+  console.log(`${faults.length ? 'FAIL ' : 'ok   '}TAB title "${row.title}"; ${row.links} icon link, a PNG of ${row.bytes} bytes, ${row.width} by ${row.height}px; at 16px, the sign's pixels at 3 to 1 or more against the strip: ${row.strips.map((s) => `${s.colour} ${s.strong} of ${s.drawn}`).join(', ')}; enlarged 8 times: ${path.relative(process.cwd(), path.join(out, 'tab.png'))}${faults.length ? ` | ${faults.join('; ')}` : ''}`)
+  return faults.length ? 1 : 0
+}
+
 async function main() {
   knownSwitches()
   const parts = opt('part', 'sweep,fresh,stills').split(',')
@@ -880,6 +1462,8 @@ async function main() {
   fs.mkdirSync(out, { recursive: true })
   const only = opt('sizes', '')
   const server = await serve({ dist })
+  // The page of another head, for the part load: its leaving is what this page's leaving is held against.
+  const before = opt('before', '') ? await serve({ dist: path.resolve(opt('before', '')) }) : null
   const browser = await launch({})
   const report = { dist, at: new Date().toISOString(), margin: 'max(8px, 0.03 of the glass\'s radius)' }
   let failed = 0
@@ -998,9 +1582,13 @@ async function main() {
       await context.close()
     }
     if (parts.includes('notice')) failed += await noticePart(browser, server.url, out, only, parts.includes('stills'), report)
+    if (parts.includes('first')) failed += await firstPart(browser, server.url, only, report)
+    if (parts.includes('load')) failed += await loadPart(browser, server.url, before?.url ?? null, only, report)
+    if (parts.includes('tab')) failed += await tabPart(browser, server.url, out, report)
   } finally {
     await browser.close()
     await server.close?.()
+    await before?.close?.()
   }
   fs.writeFileSync(path.join(out, 'loaderfit.json'), JSON.stringify(report, null, 1))
   console.log(`${wordOf(failed)}; written ${path.relative(process.cwd(), path.join(out, 'loaderfit.json'))}`)
