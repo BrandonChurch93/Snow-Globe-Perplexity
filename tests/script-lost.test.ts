@@ -6,6 +6,7 @@ import { LEAVE_MS } from '../src/loader/host'
 import { GO_MS, SAYS } from '../src/loader/look'
 import { answer } from '../src/ui/answer'
 import { showCannot } from '../src/ui/cannot'
+import { engineHash } from '../tools/lib/hashes.mjs'
 
 /**
  * A script that does not come (Order 693, M4). The page's first script hears an error the browser reports of the
@@ -25,7 +26,13 @@ const PLACE = '/*lost:script*/'
 const script = answer(GO_MS)
 const main = fs.readFileSync(path.join(root, 'src/main.ts'), 'utf8')
 const builtFile = path.join(root, 'dist/index.html')
-const built = fs.existsSync(builtFile) ? fs.readFileSync(builtFile, 'utf8') : null
+const stampFile = path.join(root, 'dist/build.json')
+/**
+ * The built page, where the workspace has one built of this source: the build's stamp over src and config
+ * (tools/lib/hashes.mjs) is the one of the files as they stand. A page of an older source says nothing of this one and
+ * is not read. The stamp does not cover index.html and vite.config.ts: a page built before a change of those alone is read.
+ */
+const built = fs.existsSync(builtFile) && fs.existsSync(stampFile) && (JSON.parse(fs.readFileSync(stampFile, 'utf8')) as { engineHash?: string }).engineHash === engineHash() ? fs.readFileSync(builtFile, 'utf8') : null
 
 type Kid = Part | string
 class Part {
@@ -181,7 +188,7 @@ describe('a script that does not come: the answer of the page’s first script, 
     expect(fs.readFileSync(path.join(root, 'src/ui/answer.ts'), 'utf8')).not.toMatch(/^import\b|\bimport\(|\brequire\(/m)
   })
 
-  it.skipIf(built === null || !built.includes('window.lastWord'))('stands at the end of the first script of the built page, where the workspace has a page built with it', () => {
+  it.skipIf(built === null || !built.includes('window.lastWord'))('stands at the end of the first script of the built page, where the workspace has a page built of this source', () => {
     const first = /<script>([\s\S]*?)<\/script>/.exec(built!)?.[1] ?? ''
     expect(built).not.toContain(PLACE)
     expect(first.trimEnd().endsWith(script.trim())).toBe(true)

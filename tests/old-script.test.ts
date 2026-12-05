@@ -6,6 +6,7 @@ import { reader } from '../src/app/mark'
 import { copy } from '../src/copy'
 import { FACE, GO_MS, ID } from '../src/loader/look'
 import { answer } from '../src/ui/answer'
+import { engineHash } from '../tools/lib/hashes.mjs'
 import { looks, old, oldLine, said, sentences as cut } from '../src/ui/old'
 
 /**
@@ -23,7 +24,13 @@ const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8')
 const config = fs.readFileSync(path.join(root, 'vite.config.ts'), 'utf8')
 const copySource = fs.readFileSync(path.join(root, 'src/copy.ts'), 'utf8')
 const builtFile = path.join(root, 'dist/index.html')
-const built = fs.existsSync(builtFile) ? fs.readFileSync(builtFile, 'utf8') : null
+const stampFile = path.join(root, 'dist/build.json')
+/**
+ * The built page, where the workspace has one built of this source: the build's stamp over src and config
+ * (tools/lib/hashes.mjs) is the one of the files as they stand. A page of an older source says nothing of this one and
+ * is not read. The stamp does not cover index.html and vite.config.ts: a page built before a change of those alone is read.
+ */
+const built = fs.existsSync(builtFile) && fs.existsSync(stampFile) && (JSON.parse(fs.readFileSync(stampFile, 'utf8')) as { engineHash?: string }).engineHash === engineHash() ? fs.readFileSync(builtFile, 'utf8') : null
 /** Where the build writes the script: a line of its own, behind the page's first script and the element that script is followed by. */
 const PLACE = '<!--no:module-->'
 /** The script, as the build makes it. */
@@ -223,7 +230,7 @@ describe('the script for a browser without module scripts: its text, read by the
     expect(fs.readFileSync(path.join(root, 'src/ui/old.ts'), 'utf8')).not.toMatch(/^import\b|\bimport\(|\brequire\(/m)
   })
 
-  it.skipIf(built === null || !built.includes('<script nomodule>'))('stands behind the first script of the built page, where the workspace has a page built with it', () => {
+  it.skipIf(built === null || !built.includes('<script nomodule>'))('stands behind the first script of the built page, where the workspace has a page built of this source', () => {
     expect(built).not.toContain(PLACE)
     const scripts = [...built!.matchAll(/<script(?![^>]*\bsrc=)([^>]*)>([\s\S]*?)<\/script>/g)].map((m) => [m[1], m[2]])
     expect(scripts.map(([attrs]) => attrs)).toEqual(['', ' nomodule'])
