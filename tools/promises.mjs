@@ -101,6 +101,17 @@ function hooks() {
   window.addEventListener('unhandledrejection', (e) => P.errors.push('unhandled: ' + String(e.reason && e.reason.message ? e.reason.message : e.reason)))
 }
 
+/**
+ * THE NOTICE of a page that stays on its still (src/ui/cannot.ts, and the first script of index.html where the page's
+ * own script never came). Its look is one sheet and its nodes carry that sheet's names (SAYS in src/loader/look.ts);
+ * the line for a globe that stopped holds one button beside its words. The tool reads the names and the button's word
+ * from the source and spells none of them. What a line SAYS, here, is its text without the words of its buttons: the
+ * words are held against src/copy.ts, and a button is read on its own.
+ */
+const SAYS = Object.fromEntries([...(/export const SAYS = \{([^}]*)\}/.exec(fs.readFileSync(rel('src', 'loader', 'look.ts'), 'utf8'))?.[1] ?? '').matchAll(/(\w+): '([^']*)'/g)].map((m) => [m[1], m[2]]))
+const AGAIN = /reload: '([^']+)'/.exec(fs.readFileSync(rel('src', 'copy.ts'), 'utf8'))?.[1] ?? ''
+if (!SAYS.line || !SAYS.words || !SAYS.wait || !SAYS.again || !AGAIN) throw new Error('the names of the notice (SAYS in src/loader/look.ts) or the word of its button (reload in src/copy.ts) are not where the tool reads them')
+
 /** What the page shows and holds at this moment. */
 const read = (page) =>
   page.evaluate(() => {
@@ -111,7 +122,12 @@ const read = (page) =>
     const sim = window.liveSim
     const m = P.view
     const ui = document.getElementById('ui')
-    const words = ui ? [...ui.querySelectorAll('[role="status"], [role="alert"], p')].map((e) => e.textContent.trim()).filter(Boolean) : []
+    const told = (e) => {
+      const c = e.cloneNode(true)
+      for (const b of c.querySelectorAll('button')) b.remove()
+      return c.textContent.trim()
+    }
+    const words = ui ? [...ui.querySelectorAll('[role="status"], [role="alert"], p')].map(told).filter(Boolean) : []
     return {
       pre: pre ? (pre.hidden ? 'hidden' : pre.dataset.pre === 'out' ? 'going' : pre.dataset.pre === 'held' ? 'held' : 'up') : 'gone',
       at: pre ? (pre.dataset.at ?? '') : '',
@@ -432,7 +448,7 @@ const listen = (page, url) => {
 
 /** What a visitor has before him: the loader, the still, the canvas, the words. Nothing of the tool is in such a page. */
 const stands = (page) =>
-  page.evaluate(() => {
+  page.evaluate((names) => {
     const doc = document.documentElement
     const pre = document.getElementById('pre')
     const ui = document.getElementById('ui')
@@ -443,21 +459,41 @@ const stands = (page) =>
       const r = el.getBoundingClientRect()
       return [r.left, r.top, r.width, r.height].map((v) => Math.round(v * 10) / 10)
     }
+    const told = (e) => {
+      const c = e.cloneNode(true)
+      for (const b of c.querySelectorAll('button')) b.remove()
+      return c.textContent.trim()
+    }
+    // Where the words stand: the node the sheet names for them, or the line itself where a notice has no such node.
+    const spoken = line ? (line.querySelector('.' + names.words) ?? line) : null
+    const button = line ? line.querySelector('button') : null
+    const looks = (el) => ({ box: box(el), size: getComputedStyle(el).fontSize, ink: getComputedStyle(el).color })
     const pictures = first ? [...first.querySelectorAll('img')].filter((i) => i.complete && i.naturalWidth > 0 && i.getBoundingClientRect().width > 0) : []
     return {
       pre: pre ? (pre.hidden ? 'hidden' : pre.dataset.pre === 'out' ? 'going' : pre.dataset.pre === 'held' ? 'held' : 'up') : 'gone',
       number: document.getElementById('pre-n')?.textContent ?? '',
       again: pre ? (pre.dataset.again ?? null) : null,
       cannot: doc.dataset.cannot ?? null,
-      words: line ? line.textContent : '',
-      said: [...document.querySelectorAll('[role="status"]')].map((e) => e.textContent.trim()).filter(Boolean),
-      line: line ? { box: box(line), style: line.getAttribute('style'), opacity: getComputedStyle(line).opacity, size: getComputedStyle(line).fontSize, ink: getComputedStyle(line).color } : null,
+      words: line ? told(line) : '',
+      said: [...document.querySelectorAll('[role="status"]')].map(told).filter(Boolean),
+      buttons: line ? [...line.querySelectorAll('button')].map((b) => b.textContent.trim()) : [],
+      line: line
+        ? {
+            ...looks(spoken),
+            opacity: getComputedStyle(line).opacity,
+            names: [...line.classList].filter((n) => n !== names.wait).join(' '),
+            waits: line.classList.contains(names.wait),
+            style: line.getAttribute('style'),
+            strip: box(line),
+            button: button ? looks(button) : null,
+          }
+        : null,
       still: { laid: !!window.firstStill, pictures: pictures.length, opacity: first ? getComputedStyle(first).opacity : null },
       canvas: canvas ? { opacity: getComputedStyle(canvas).opacity, live: canvas.hasAttribute('data-live') } : null,
       controls: ui ? [...ui.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') || b.textContent.trim()) : [],
       first: doc.dataset.firstPicture ?? '',
     }
-  })
+  }, SAYS)
 
 /** How far the picture on the screen is from one flat colour: the spread of its brightness, of 255. A blank page has 0. */
 const spreadOf = async (png) => {
@@ -545,12 +581,13 @@ async function m4(browser, url) {
   const seen = (r) =>
     `ended in ${r.kind === 'words' ? 'the words' : r.kind === 'globe' ? 'the globe' : 'neither'} after ${secs(r.ms)}, ${r.log.docs} document${r.log.docs === 1 ? '' : 's'}${r.secondAt !== null ? ` (the second began at ${secs(r.secondAt)})` : ''}; ` +
     `words ${r.words ? `"${r.words}"` : 'none'}${r.words ? ` (said as a status ${r.said.filter((t) => t === r.words).length} time(s), first seen at ${secs(r.wordsAt)})` : r.wordsAt !== null ? ` (words were seen at ${secs(r.wordsAt)} and went)` : ''}; ` +
+    `${r.words ? `in their line ${r.buttons.length ? r.buttons.map((b) => `the button "${b}"`).join(' and ') : 'no button'}; ` : ''}` +
     `loader ${r.pre}; still: ${r.still.pictures} picture(s) at opacity ${r.still.opacity}; canvas ${r.canvas ? `opacity ${r.canvas.opacity}${r.canvas.live ? ', live' : ''}` : 'none'}; the screen's brightness spreads by ${deg(r.spread, 1)} of 255; ` +
     `${r.target ? `${r.target} asked ${r.note.asked} time(s)${r.note.letGoAt !== null ? `, first at ${secs(r.note.askedAt)}, let go at ${secs(r.note.letGoAt)}` : ''}; ` : ''}` +
     `console errors: ${list(r.log.errors)}; thrown and not caught: ${list(r.log.uncaught)}`
-  const inWords = (r) => r.kind === 'words' && r.words === WORDS && r.said.filter((t) => t === WORDS).length === 1 && r.pre === 'gone' && r.still.pictures > 0 && r.spread > 2
+  const inWords = (r) => r.kind === 'words' && r.words === WORDS && r.said.filter((t) => t === WORDS).length === 1 && r.buttons.length === 1 && r.buttons[0] === AGAIN && r.pre === 'gone' && r.still.pictures > 0 && r.spread > 2
   const inGlobe = (r) => r.kind === 'globe' && !r.words && r.cannot === null && r.wordsAt === null && r.spread > 2
-  const WANT_WORDS = `the still with the words "${WORDS}" said once, the loader gone, a picture on the screen; in the console nothing beyond the request that did not come`
+  const WANT_WORDS = `the still with the words "${WORDS}" said once and the one button "${AGAIN}" in their line, the loader gone, a picture on the screen; in the console nothing beyond the request that did not come`
   const want = (id) => !onlyRows || onlyRows.includes(id)
   const kept = {}
   const run = async (id, promise, expected, options, ok) => {
@@ -575,9 +612,18 @@ async function m4(browser, url) {
   const a = kept['M4.2']
   const b = kept['M4.6']
   if (a?.line && b?.line && want('M4.12')) {
-    const same = JSON.stringify(a.line) === JSON.stringify(b.line)
-    const tell = (r) => `box ${r.line.box.join(' ')}, size ${r.line.size}, ink ${r.line.ink}, opacity ${r.line.opacity}`
-    row('M4', 'M4.12', 'the words stand where and as the page has always set them: after a main script that did not come as after a loader that did not come', `as M4.6: ${tell(b)}, the same style`, `${tell(a)}, ${a.line.style === b.line.style ? 'the same style' : 'another style'}`, same, { first: a.line, later: b.line })
+    // Whether a line waits for the loader to go is a matter of the moment its words are said at: named, and not compared.
+    // Where the line lies follows the foot of the globe (--gb of the sheet): a page whose main script never came has the
+    // glass as its first script guesses it, a page whose main script came is told it exactly. The two lie within NEAR.
+    const NEAR = 1
+    const held = (r) => JSON.stringify({ ...r.line, waits: null, box: null, strip: null, button: r.line.button && { ...r.line.button, box: null } })
+    const boxes = (r) => [r.line.box, r.line.strip, r.line.button ? r.line.button.box : []]
+    const far = Math.max(0, ...boxes(a).flatMap((p, i) => p.map((v, j) => Math.abs(v - (boxes(b)[i][j] ?? Infinity)))))
+    const same = held(a) === held(b) && far <= NEAR
+    const tell = (r) =>
+      `the words at ${r.line.box.join(' ')}, size ${r.line.size}, ink ${r.line.ink}, opacity ${r.line.opacity}; the line at ${r.line.strip.join(' ')} with the names "${r.line.names}"${r.line.waits ? ` (and "${SAYS.wait}" as it was said)` : ''} and ${r.line.style === null ? 'no style of its own' : `a style of its own (${r.line.style})`}; ` +
+      `${r.line.button ? `the button at ${r.line.button.box.join(' ')}, size ${r.line.button.size}, ink ${r.line.button.ink}` : 'no button'}`
+    row('M4', 'M4.12', "the words stand where and as the page sets its notice (the one sheet of src/loader/look.ts): after a main script that did not come, written by the page's first script, as after a loader that did not come", `as M4.6, every box within ${NEAR} px of it (the line lies under the foot of the globe, which the page's first script guesses where the main script never came): ${tell(b)}`, `${tell(a)}; the largest difference of a box ${far.toFixed(1)} px`, same, { first: a.line, later: b.line, far })
   }
   // The main script as the build made it, changed at one place: where it reads `sim` from the address it throws. That
   // place is past the loader's beginning and before the app's, so the page's script is asked for its own last word.
@@ -689,12 +735,12 @@ async function m9(browser, url) {
   const beyond = (r) => [...r.log.errors, ...r.log.uncaught].filter((t) => !t.includes(ui))
   const seen = (r) =>
     `ended in ${r.kind === 'words' ? 'the words' : r.kind === 'globe' ? 'the globe' : 'neither'} after ${secs(r.ms)}, ${r.docs} document${r.docs === 1 ? '' : 's'} (begun at ${r.note.began.map(secs).join(', ')}); ` +
-    `words at the end ${r.words ? `"${r.words}" (said as a status ${r.said.filter((t) => t === r.words).length} time(s))` : 'none'}; words first seen: ${[0, 1, 2, 3].filter((i) => r.note.words[i] !== undefined).map((i) => `document ${i + 1} at ${secs(r.note.words[i])}`).join(', ') || 'in no document'}; ` +
+    `words at the end ${r.words ? `"${r.words}" (said as a status ${r.said.filter((t) => t === r.words).length} time(s), in their line ${r.buttons.length ? r.buttons.map((b) => `the button "${b}"`).join(' and ') : 'no button'})` : 'none'}; words first seen: ${[0, 1, 2, 3].filter((i) => r.note.words[i] !== undefined).map((i) => `document ${i + 1} at ${secs(r.note.words[i])}`).join(', ') || 'in no document'}; ` +
     `loader ${r.pre}; still: ${r.still.pictures} picture(s) at opacity ${r.still.opacity}; canvas ${r.canvas ? `opacity ${r.canvas.opacity}${r.canvas.live ? ', live' : ''}` : 'none'}; the screen's brightness spreads by ${deg(r.spread, 1)} of 255; ` +
     `${ui} asked ${r.note.asked.length} time(s): ${r.note.asked.map((a) => `document ${a.document} at ${secs(a.at)} ${a.held ? 'held' : 'passed'}`).join(', ') || 'never'}; let go ${r.note.letGo.length ? `at ${r.note.letGo.map(secs).join(' and at ')}` : 'never'}` +
     `${r.note.waited !== null ? `; watched for ${secs(r.note.waited)} after that` : r.phase === 'waiting' ? '; the watch after that was cut short' : ''}; ` +
     `console errors: ${list(r.log.errors)}; thrown and not caught: ${list(r.log.uncaught)}`
-  const inWords = (r) => r.kind === 'words' && r.words === WORDS && r.said.filter((t) => t === WORDS).length === 1 && r.pre === 'gone' && r.still.pictures > 0 && r.spread > 2
+  const inWords = (r) => r.kind === 'words' && r.words === WORDS && r.said.filter((t) => t === WORDS).length === 1 && r.buttons.length === 1 && r.buttons[0] === AGAIN && r.pre === 'gone' && r.still.pictures > 0 && r.spread > 2
   const quiet = (r) => beyond(r).length === 0 && r.log.uncaught.length === 0
   const want = (id) => !onlyRows || onlyRows.includes(id)
   const run = async (id, promise, expected, options, ok) => {
@@ -716,14 +762,14 @@ async function m9(browser, url) {
   await run(
     'M9.2',
     `the part never comes: the interface's script is held back and not let go`,
-    `the still with the words "${WORDS}" said once, in the second document; two documents, and no third within ${secs(AFTER)} after the words stood; ${CONSOLE}`,
+    `the still with the words "${WORDS}" said once and the one button "${AGAIN}" in their line, in the second document; two documents, and no third within ${secs(AFTER)} after the words stood; ${CONSOLE}`,
     { letGo: false },
     (r) => inWords(r) && r.docs === 2 && r.note.letGo.length === 0 && r.note.waited !== null && r.note.waited >= AFTER && quiet(r),
   )
   await run(
     'M9.3',
     `once: the part is let go when the second document stands in its words and held back again in the third; it is let go a second time when the third stands in its words`,
-    `the still with the words "${WORDS}" said once, in the third document; three documents, and no fourth within ${secs(AFTER)} after the part was let go the second time; ${CONSOLE}`,
+    `the still with the words "${WORDS}" said once and the one button "${AGAIN}" in their line, in the third document; three documents, and no fourth within ${secs(AFTER)} after the part was let go the second time; ${CONSOLE}`,
     { letGo: true, again: true },
     (r) => inWords(r) && r.docs === 3 && r.note.letGo.length === 2 && r.note.words[2] !== undefined && r.note.waited !== null && r.note.waited >= AFTER && quiet(r),
   )
@@ -1032,7 +1078,12 @@ async function m5(browser, url) {
       kept = 'not to be read'
     }
     const ui = document.getElementById('ui')
-    const said = ui ? [...ui.querySelectorAll('[role="status"], [role="alert"], p')].map((e) => e.textContent.trim()).filter(Boolean) : []
+    const told = (e) => {
+      const c = e.cloneNode(true)
+      for (const b of c.querySelectorAll('button')) b.remove()
+      return c.textContent.trim()
+    }
+    const said = ui ? [...ui.querySelectorAll('[role="status"], [role="alert"], p')].map(told).filter(Boolean) : []
     const canvas = document.querySelector('canvas')
     return {
       ready: document.readyState,
@@ -1773,9 +1824,13 @@ async function m6(browser, url) {
   /** The number that stands beside the first live pictures at the least, as it was ruled; the page's own weights give it. */
   const NEAR = 87
   const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  /** Every line of the table as the page may show it: with what it works on, a season or the storm, or without. */
+  /** The seasons of the page (config/showcase.json) as a line names them, and what the page works on between them, which no line names (UNNAMED in src/loader/look.ts). */
+  const SEASONS = (JSON.parse(src('config', 'showcase.json')).seasons ?? []).map((n) => n.charAt(0).toUpperCase() + n.slice(1))
+  const UNNAMED = /export const UNNAMED = '([^']+)'/.exec(src('src', 'loader', 'look.ts'))?.[1] ?? ''
+  if (!SEASONS.length || !UNNAMED || SEASONS.some((n) => n.toLowerCase() === UNNAMED.toLowerCase())) throw new Error('M6: the seasons of the page and the name that no step shows are not where the tool reads them')
+  /** Every line of the table as the page may show it: with the season it works on where the table has a place for one, or without. Nothing else is taken in that place. */
   const forms = Object.values(STEPS).flatMap((t) =>
-    t.includes('%s') ? [new RegExp(`^${esc(t).replace('%s', '([A-Z][a-z]+)')}$`), new RegExp(`^${esc(t.replace('%s', '').replace(/ \u00b7 $/, '').trim())}$`)] : [new RegExp(`^${esc(t)}$`)],
+    t.includes('%s') ? [new RegExp(`^${esc(t).replace('%s', `(${SEASONS.map(esc).join('|')})`)}$`), new RegExp(`^${esc(t.replace('%s', '').replace(/ \u00b7 $/, '').trim())}$`)] : [new RegExp(`^${esc(t)}$`)],
   )
   const TIME = /second|minute|moment|wait|almost|nearly|soon/i
   const SHOP = /engine|shader|texture|geometry|decod|upload|compil|off screen|frame|file/i
@@ -1828,14 +1883,15 @@ async function m6(browser, url) {
     const strange = lines.filter((l) => !forms.some((f) => f.test(l.text)))
     const banned = lines.filter((l) => TIME.test(l.text) || SHOP.test(l.text) || GRADE.test(l.text))
     const named = [...new Set(lines.flatMap((l) => forms.map((f) => f.exec(l.text)?.[1]).filter(Boolean)))]
+    const unnamed = lines.filter((l) => new RegExp(`\\b${esc(UNNAMED)}\\b`, 'i').test(l.text))
     row(
       'M6',
       'M6.1',
       'the loader names every step in plain words, with the season it works on, and none by a time, by a word of the workshop or by a grade of the device: the line of the step as it stands at every frame of a whole load at 1280 by 720',
-      `more than 3 different lines; every one a line of the table in src/loader/look.ts (${Object.keys(STEPS).length} lines), with a season or the storm where the table has a place for it; a season named at least once; no line with a word of time or nearness, of the workshop, or of a grade`,
-      `${A.up ? '' : 'THE LOADER DID NOT GO IN 400 s; '}${lines.length} lines in turn, each with the number beside it: ${told(lines)}; not of the table: ${strange.length ? strange.map((l) => `"${l.text}"`).join(', ') : 'none'}; with a banned word: ${banned.length ? banned.map((l) => `"${l.text}"`).join(', ') : 'none'}; named: ${named.join(', ') || 'nothing'}`,
-      A.up ? lines.length > 3 && strange.length === 0 && banned.length === 0 && named.length > 0 : null,
-      { lines, named },
+      `more than 3 different lines; every one a line of the table in src/loader/look.ts (${Object.keys(STEPS).length} lines), with one of the page's seasons (${SEASONS.join(', ')}) where the table has a place for one and nothing else in that place; no line that names the ${UNNAMED}; a season named at least once; no line with a word of time or nearness, of the workshop, or of a grade`,
+      `${A.up ? '' : 'THE LOADER DID NOT GO IN 400 s; '}${lines.length} lines in turn, each with the number beside it: ${told(lines)}; not of the table: ${strange.length ? strange.map((l) => `"${l.text}"`).join(', ') : 'none'}; with a banned word: ${banned.length ? banned.map((l) => `"${l.text}"`).join(', ') : 'none'}; naming the ${UNNAMED}: ${unnamed.length ? unnamed.map((l) => `"${l.text}"`).join(', ') : 'none'}; named: ${named.join(', ') || 'nothing'}`,
+      A.up ? lines.length > 3 && strange.length === 0 && banned.length === 0 && unnamed.length === 0 && named.length > 0 : null,
+      { lines, named, unnamed },
     )
   }
   {
@@ -1991,6 +2047,10 @@ async function m7(browser, url) {
   const WAIT_MS = number('WAIT_MS')
   const ANSWER_MS = number('ANSWER_MS')
   const LOSE = () => void document.querySelector('canvas').getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()
+  /** Whether the notice's sheet in the built page names a button, and the pointer it gives it; the arrow where it names none. */
+  const SHEET = fs.readFileSync(path.join(dist, 'index.html'), 'utf8')
+  const NAMED = new RegExp(`\\.${SAYS.again}\\{`).test(SHEET)
+  const BUTTON = new RegExp(`\\.${SAYS.again}\\{[^}]*cursor:([a-z-]+)`).exec(SHEET)?.[1] ?? 'default'
   /** The element the browser finds at a point of the window, and the pointer computed for it. */
   const AT = ([x, y]) => {
     const e = document.elementFromPoint(x, y)
@@ -2069,16 +2129,33 @@ async function m7(browser, url) {
     await sleep(600)
     await page.mouse.move(...MID)
     await look('a notice stands: on the still', 'default')
-    words = await page.evaluate(() => {
+    words = await page.evaluate((names) => {
       const ui = document.getElementById('ui')
-      const e = ui ? [...ui.querySelectorAll('[role="status"], [role="alert"], p')].find((n) => n.textContent.trim()) : null
-      if (!e) return null
-      const r = e.getBoundingClientRect()
-      return { point: [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)], text: e.textContent.trim(), cursor: getComputedStyle(e).cursor }
-    })
+      // The line that is SEEN: the node the sheet names, or the last paragraph with words where a page has no such name.
+      // The page's status node, where the words are said to a reader, is not seen and is taken only where nothing else is.
+      const texts = (q) => [...ui.querySelectorAll(q)].filter((n) => n.textContent.trim())
+      const line = ui ? (ui.querySelector('.' + names.line) ?? texts('p').pop() ?? texts('[role="status"], [role="alert"]')[0] ?? null) : null
+      if (!line) return null
+      const mid = (el) => {
+        const r = el.getBoundingClientRect()
+        return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]
+      }
+      const size = (el) => {
+        const r = el.getBoundingClientRect()
+        return [Math.round(r.width), Math.round(r.height)]
+      }
+      // The words are the node the sheet names for them, or the line itself; a button beside them is read on its own.
+      const e = line.querySelector('.' + names.words) ?? line
+      const b = line.querySelector('button')
+      return { point: mid(e), size: size(e), text: e.textContent.trim(), cursor: getComputedStyle(e).cursor, button: b ? { point: mid(b), text: b.textContent.trim(), cursor: getComputedStyle(b).cursor } : null }
+    }, SAYS)
     if (words) {
       await page.mouse.move(...words.point)
       await look('a notice stands: on its words', 'default', words.point)
+      if (words.button) {
+        await page.mouse.move(...words.button.point)
+        await look('a notice stands: on its button', BUTTON, words.button.point)
+      }
     }
     await page.unroute('**/*')
   } catch (e) {
@@ -2089,15 +2166,18 @@ async function m7(browser, url) {
     .catch(() => [])
   await context.close()
   const wrong = seen.filter((s) => s.cursor !== s.want)
-  const whole = !broke && seen.length === 9 && !!words
+  const whole = !broke && seen.length === (NAMED ? 10 : 9) && !!words
+  /** The words were read where they are seen: their node is larger than a point and its middle lies inside the window. */
+  const shown = !!words && words.size[0] > 1 && words.size[1] > 1 && words.point[0] > 0 && words.point[0] < SIZE.width && words.point[1] > 0 && words.point[1] < SIZE.height
+  const lacks = NAMED && !!words && !words.button
   row(
     'M7',
     'M7.1',
-    'over the picture the pointer is the open hand while a drag can begin and the closed hand while one is held; it is an arrow while the loader stands and on a notice',
-    'the cursor computed for the element that the browser finds under the pointer: default (the arrow) while the loader stands, at rest and with the mouse pressed; grab (the open hand) when the loader has gone; grabbing (the closed hand) from the press to the release; grab after it; default on the still and on the words of a notice, and default computed for the words themselves; nine readings',
-    `${seen.map((s) => `${s.name}: ${s.cursor} on ${s.on}`).join('; ')}; ${words ? `the words themselves ("${words.text}"): ${words.cursor}` : 'no words were found'}; the page asked for its load ${nav.asked} time(s) after the loss; errors of the page: ${errors.length ? errors.join(' | ') : 'none'}${broke ? `; THE ROW BROKE OFF: ${broke}` : ''}`,
-    wrong.length > 0 || (words && words.cursor !== 'default') ? false : whole ? true : null,
-    { seen, words, nav, errors, broke },
+    "over the picture the pointer is the open hand while a drag can begin and the closed hand while one is held; it is an arrow while the loader stands and on a notice, and on the notice's button the pointer that the notice's sheet gives it",
+    `the cursor computed for the element that the browser finds under the pointer: default (the arrow) while the loader stands, at rest and with the mouse pressed; grab (the open hand) when the loader has gone; grabbing (the closed hand) from the press to the release; grab after it; default on the still and on the words of a notice where they are seen (their node larger than a point, its middle inside the window), and default computed for the words themselves; nine readings; and a tenth, on the notice's button, where the sheet of the built page names one (${NAMED ? 'it does' : 'it does not'}): the pointer that sheet gives it (${BUTTON})`,
+    `${seen.map((s) => `${s.name}${s.point === MID ? '' : ` (at ${s.point.join(' ')})`}: ${s.cursor} on ${s.on}`).join('; ')}; ${words ? `the words themselves ("${words.text}", ${words.size.join(' by ')} px around ${words.point.join(' ')}${shown ? '' : ': NOT WHERE WORDS ARE SEEN'}): ${words.cursor}` : 'no words were found'}${words?.button ? `; the button itself ("${words.button.text}"): ${words.button.cursor}` : lacks ? '; THE NOTICE HOLDS NO BUTTON' : ''}; the page asked for its load ${nav.asked} time(s) after the loss; errors of the page: ${errors.length ? errors.join(' | ') : 'none'}${broke ? `; THE ROW BROKE OFF: ${broke}` : ''}`,
+    wrong.length > 0 || (words && (words.cursor !== 'default' || !shown)) || lacks ? false : whole ? true : null,
+    { seen, words, nav, errors, broke, named: NAMED },
   )
 }
 
