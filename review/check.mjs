@@ -42,8 +42,8 @@ const POLICY_LINE = (sum) => `<meta http-equiv="Content-Security-Policy" content
 const CHARSET_LINE = '<meta charset="utf-8">'
 const STYLES_LINE = '<link rel="stylesheet" href="page.css">'
 
-/** The one rule of the one style element: the small copy of the cover as the ground of the poster's box. */
-const SMALL_COPY = /^\.player \.poster\{background-image:url\((data:image\/webp;base64,[A-Za-z0-9+/]+={0,2})\)\}$/
+/** The one rule of the one style element: the small copy of the cover as the ground of the poster's box and, where scripts are off, of the film of the noscript part. */
+const SMALL_COPY = /^\.player \.poster,\.player noscript \.plain\{background-image:url\((data:image\/webp;base64,[A-Za-z0-9+/]+={0,2})\)\}$/
 
 /** Names that tools leave in pictures and films. The short ones are held to their own case, so that a chance run of bytes does not read as one. */
 const TOOLS_AS_WRITTEN = ['Lavf', 'Lavc', 'libav', 'x264', 'x265', 'GPAC', 'GIMP', 'Skia', 'Exif', 'c2pa', 'jumb', 'vips', 'sharp', 'XMP_', 'iTXt', 'tEXt']

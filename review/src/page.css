@@ -427,8 +427,27 @@ h1 {
 }
 
 .player:has(noscript video) .ground,
-.player:has(noscript video) .ground + .plain {
+.player:has(noscript video) .ground + .plain,
+.player:has(noscript video) .poster {
   display: none;
+}
+
+/* Where scripts are off, the film of the noscript part is the first picture. Its box carries the small copy of the
+   cover from the first paint, by the rule of the style element in the head, and over it the cover itself as a border
+   image that fills the box. A border image is drawn when it is whole, and a film's own poster in parts as it
+   arrives (both measured in Chromium 147), so this film has no poster. Its ground is whole and not see-through, so
+   the picture under the film, which the browser draws in parts, does not show; the rule above takes that picture's
+   box away as well, where the browser knows :has(). The browser's grey ground of the controls is taken away as
+   above. build.mjs holds the file's name here to the one it writes. */
+.player noscript .plain {
+  border-image: url(img/01-cover-1920.webp) 0 fill;
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+}
+
+.player noscript .plain::-webkit-media-controls {
+  background: none;
 }
 
 /* The facts row. */

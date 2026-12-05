@@ -159,6 +159,13 @@ for (const [what, one] of [['The 720p copy', FILM_SMALL], ["The page's Full HD f
 }
 if (film.path === FILM_SMALL.path) stop(`The two films have the same path, ${shown(film.path)}.`)
 
+// page.css lays the cover's widest file on the film of the noscript part and names it there. The name is the list's,
+// so the two are held to each other here.
+const cover = pictures.get(1)
+if (!cover) stop('pictures.json lists no picture 1. Picture 1 is the cover.')
+const laid = `url(img/${cover.name}-${Math.max(...cover.widths)}.webp)`
+if (!fs.readFileSync(path.join(src, 'page.css'), 'utf8').includes(laid)) stop(`review/src/page.css does not name the cover's widest file as ${laid}. It lays that file on the film of the noscript part.`)
+
 if (fs.existsSync(args.out) && fs.readdirSync(args.out).length > 0) stop(`${args.out} is not empty. The page is built into an empty folder.`)
 for (const dir of ['', 'img', 'fonts', 'film']) fs.mkdirSync(path.join(args.out, dir), { recursive: true })
 
@@ -180,10 +187,11 @@ for (const picture of list.pictures) {
 
 // The cover once more, very small and inside the page itself: it stands in the player until the cover's picture has arrived.
 // It is the one rule of the one style element in the head. The page's policy lets that element pass by the SHA-256
-// of its text, which is computed here, and lets no other style written into the page pass.
-const cover = pictures.get(1)
+// of its text, which is computed here, and lets no other style written into the page pass. The rule names two boxes:
+// the poster's, and the film of the noscript part, which is the first picture where scripts are off. That film has
+// no poster of its own: page.css lays the cover on it whole.
 const first = await sharp(path.join(root, cover.source)).resize({ width: 48, height: 27, fit: 'cover' }).webp({ quality: 60, effort: 6 }).toBuffer()
-const smallCopy = `.player .poster{background-image:url(data:image/webp;base64,${first.toString('base64')})}`
+const smallCopy = `.player .poster,.player noscript .plain{background-image:url(data:image/webp;base64,${first.toString('base64')})}`
 const sumOfSmallCopy = createHash('sha256').update(smallCopy, 'utf8').digest('base64')
 
 // The typeface and its license.
@@ -238,7 +246,7 @@ const player = `  <div class="player" id="player" data-state="cover" data-film="
       <span class="pill again">${esc(words.player.again)}</span>
       <span class="bar" id="bar"></span>
     </button>
-    <noscript>${plain(` poster="img/${cover.name}-1920.webp"`)}</noscript>
+    <noscript>${plain()}</noscript>
   </div>
   <span class="hidden" id="say" role="status"></span>`
 
