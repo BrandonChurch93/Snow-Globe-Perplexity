@@ -78,7 +78,8 @@ describe('the words of a page that stands, and the status node that was there be
   })
 
   it('look the same with and without that node, and without it the line is the status as before', () => {
-    const look = (line: Part): string[] => [line.style.cssText, ...line.kids.flatMap((k) => [k.style.cssText, ...k.kids.map((s) => `${s.style.cssText} | ${s.textContent}`)])]
+    // The look is the names that the line and its parts carry (the notice's sheet, src/loader/look.ts); none carries style text.
+    const look = (line: Part): string[] => [line, ...line.kids, ...line.kids.flatMap((k) => k.kids)].map((p) => `${(p as unknown as { className?: string }).className ?? ''} | ${p.style.cssText} | ${p.textContent}`)
     const a = page()
     const withNode = showCannot(a.root as unknown as HTMLElement, 'lost', a.status as unknown as HTMLElement) as unknown as Part
     const b = page()

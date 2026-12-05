@@ -14,8 +14,9 @@ export const copy = {
   sound: {
     name: 'Sound',
   },
-  cannot: 'This browser cannot draw the globe. A current Chrome, Safari, Firefox or Edge can.',
+  cannot: 'This browser cannot draw the globe. Please open it in a current Chrome, Safari, Firefox or Edge.',
   lost: 'The globe stopped drawing. Reload the page to try again.',
+  reload: 'Reload',
   menu: {
     name: 'Owner menu',
     quality: 'Quality',

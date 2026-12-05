@@ -5,7 +5,7 @@ import { reader } from '../src/app/mark'
 import { LiveSession, type LiveSim } from '../src/app/session'
 import { config } from '../src/config'
 import { copy } from '../src/copy'
-import { CSS as PRE_CSS, ID as LOADER_ID } from '../src/loader/look'
+import { CSS as PRE_CSS, ID as LOADER_ID, SAYS_CSS } from '../src/loader/look'
 import { barSeconds } from '../src/film/timeline'
 import { partChange, seasonDrawn, seasonShown } from '../src/shake/change'
 import { showCannot } from '../src/ui/cannot'
@@ -1105,7 +1105,7 @@ describe('a page that asks for its own address right before its one load', () =>
  * and one line where the page is given no context at all (src/main.ts): both are read here as they are written.
  */
 describe('the words of a page that stays on its still', () => {
-  const CANNOT = 'This browser cannot draw the globe. A current Chrome, Safari, Firefox or Edge can.'
+  const CANNOT = 'This browser cannot draw the globe. Please open it in a current Chrome, Safari, Firefox or Edge.'
   const LOST = 'The globe stopped drawing. Reload the page to try again.'
   const app = readFileSync('src/app/app.ts', 'utf8')
   const main = readFileSync('src/main.ts', 'utf8')
@@ -1162,7 +1162,8 @@ describe('the words of a page that stays on its still', () => {
   }
 
   const stopped = (reads: string[], note = ''): void => {
-    expect(reads, note).toEqual([LOST])
+    // All that a visitor reads ends in the one word of the button now (Order 694, N2).
+    expect(reads, note).toEqual([LOST + 'Reload'])
     expect(reads.join(' '), note).not.toContain('cannot')
   }
 
@@ -1230,7 +1231,7 @@ describe('the words of a page that stays on its still', () => {
     expect(main).toContain("  if (ui && document.documentElement.dataset.cannot === undefined) showCannot(ui, 'lost')\n")
     expect(main.match(/showCannot\(/g)).toHaveLength(2)
     expect(copy.lost).toBe('The globe stopped drawing. Reload the page to try again.')
-    expect(copy.cannot).toBe('This browser cannot draw the globe. A current Chrome, Safari, Firefox or Edge can.')
+    expect(copy.cannot).toBe('This browser cannot draw the globe. Please open it in a current Chrome, Safari, Firefox or Edge.')
   })
 
   it('the notice comes with the page: its code is in the first script, it asks for no file of its own, and its look is set on its own elements', () => {
@@ -1252,27 +1253,49 @@ describe('the words of a page that stays on its still', () => {
       vi.unstubAllGlobals()
     }
     // The line, the words in it, and a part for each of the two sentences: the look that the style sheet gave them.
-    const [line, words, ...sentences] = made.map((p) => p.style.cssText.split('; '))
-    expect(line).toEqual([
-      'position: absolute',
-      'inset: 0',
-      'display: grid',
-      'place-items: center',
-      'margin: 0',
-      'padding: 0 max(28px, env(safe-area-inset-left)) 0 max(28px, env(safe-area-inset-right))',
-      "font-family: 'Jost', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif",
-      'font-size: 15px',
-      'font-weight: 400',
-      'line-height: 1.6',
-      'letter-spacing: 0.02em',
-      'text-align: center',
-      'text-wrap: balance',
-      'color: rgb(244 234 220 / 0.66)',
-      '-webkit-font-smoothing: antialiased',
-      '-moz-osx-font-smoothing: grayscale',
+    // That look is a sheet again, one for every page, which the build writes into the head (src/loader/look.ts
+    // `SAYS_CSS`, vite.config.ts; tests/notice.test.ts reads it in the page that is built). The parts carry its names
+    // and no style text; behind the sentences stands the one button of a globe that stopped (Order 694, N2 and N4).
+    expect(made.map((p) => [p.className, p.style.cssText])).toEqual([['says says-lost', ''], ['says-words', ''], ['', ''], ['', ''], ['says-again', '']])
+    // What these lines held of the look, on the text of the sheet for those names. The line lies under the row the
+    // base ends at, which the page's first script keeps on the root element, and under the clear margin of 8px: on
+    // the floor at every window, across the page's width, and not across the glass (N1). Where no script has set
+    // the row it takes the loader's first values for it. The words stand in the middle of that floor, on a shade
+    // of the line's own, in the loader's ink and the page's face.
+    const rule = (name: string): string[] => {
+      const rules = SAYS_CSS.slice(0, SAYS_CSS.indexOf('@container')).split('\n').filter((r) => r.startsWith(`${name}{`))
+      expect(rules, name).toHaveLength(1)
+      return rules[0]!.slice(name.length + 1, -1).split(';')
+    }
+    expect(rule('.says')).toEqual([
+      'position:absolute',
+      'inset:calc(var(--gb,calc(36vh + min(49.6vh,64vw))) + 8px) 0 0',
+      'box-sizing:border-box',
+      'margin:0',
+      'padding:0 max(20px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left))',
+      'container:says/size',
+      'display:flex',
+      'flex-flow:row wrap',
+      'place-content:center',
+      'align-items:center',
+      'column-gap:14px',
+      'background:linear-gradient(rgb(7 8 10/0),rgb(7 8 10/.7) 32%,rgb(7 8 10/.9))',
+      "font:400 clamp(17px,min(2.5vh,4.4vw),21px)/1.46 'Jost',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif",
+      'text-align:center',
+      'color:rgb(255 242 222/.86)',
+      '-webkit-font-smoothing:antialiased',
+      '-moz-osx-font-smoothing:grayscale',
+      '-webkit-text-size-adjust:100%',
+      'text-size-adjust:100%',
+      'pointer-events:none',
+      '--g:0px',
     ])
-    expect(words).toEqual(['max-width: 44em'])
-    expect(sentences).toEqual([['display: inline-block'], ['display: inline-block']])
+    expect(rule('.says-words')).toEqual(['flex:0 0 100%', 'font-size:clamp(12px,max(22.8cqh,min(34.2cqh,100cqw/28.5)),max(1em,var(--g)))', 'text-wrap:balance'])
+    expect(rule('.says-words span')).toEqual(['display:inline-block'])
+    // On a floor that is higher than 148px a line of the words is 34 of their size long at the most (44 before).
+    expect(SAYS_CSS).toContain('\n@container says not (max-height:148px){\n.says-words{box-sizing:border-box;padding:0 max(0px,50% - 17em)}\n}\n')
+    // The ink is the loader's own for its sentences.
+    expect(PRE_CSS).toMatch(/\n\.pre-body\{[^}]*;color:rgb\(255 242 222\/\.86\)[;}]/)
   })
 
   it('where a loader stands in a model of the document, showCannot writes on the notice the style of a line in the foot of the page, in the loader’s ink, with a size by a formula of its own, and asks once for a fade that begins late in the fade of the loader’s words, and for none where less motion is asked; that the size is at least the loader’s text is reckoned from the two formulas at seven page sizes, the loader’s formulas held as text of its sheet; where no loader stands, or one out of sight or on its way out, the style is the one across the page: no notice is laid out, and whether it lies over the glass or over the loader’s words is not seen in this test (Order 688, B3)', () => {
@@ -1298,57 +1321,103 @@ describe('the words of a page that stays on its still', () => {
       }
       return { line: made[0]!.style.cssText.split('; '), moved, asked }
     }
-    // The loader stands, counting or held: the notice is in the lower three tenths of the page, and not over its whole.
+    // The names of the line where the parts of a page have no animation interface at all (Order 694, N1).
+    const named = (pre: Pre, which: 'lost' | 'cannot' = 'lost'): string => {
+      const made: Part[] = []
+      vi.stubGlobal('document', { createElement: () => (made.push(new Part()), made.at(-1)), documentElement: { dataset: {} }, getElementById: () => pre })
+      try {
+        showCannot(new Part() as unknown as HTMLElement, which)
+      } finally {
+        vi.unstubAllGlobals()
+      }
+      return made[0]!.className
+    }
+    // The loader stands, counting or held: the notice lies on the floor under the base, as at every window (its place
+    // is the sheet's, and the test above holds it), and it waits until the loader's words have gone.
     for (const state of ['on', 'held']) {
-      const foot = set({ hidden: false, dataset: { pre: state } })
+      const pre = { hidden: false, dataset: { pre: state } }
+      const foot = set(pre)
       // It asks for the loader's nodes by their own name.
       expect(foot.asked).toEqual([LOADER_ID.root])
-      expect(foot.line).toContain('inset: auto 0 0 0')
-      expect(foot.line).toContain('height: 30%')
-      expect(foot.line).not.toContain('inset: 0')
-      expect(foot.line).toContain('place-items: center')
-      expect(foot.line).toContain('color: rgb(255 242 222 / 0.86)')
-      expect(foot.line).toContain('font-size: clamp(17px, min(2.5vh, 4.4vw), 21px)')
-      // It comes in as the loader's words go, and not before: once, and after their fade has all but run.
-      expect(foot.moved).toHaveLength(1)
-      expect(foot.moved[0]).toEqual([[{ opacity: 0 }, { opacity: 1 }], { duration: 520, delay: 380, easing: 'ease', fill: 'backwards' }])
+      // The wait is a name on the line and nothing else: no style text, and the animation interface, which the parts
+      // of that page have, is not called. Where they have none the line is the same, in either words.
+      expect([foot.line, foot.moved]).toEqual([[''], []])
+      expect([named(pre), named(pre, 'cannot')]).toEqual(['says says-lost says-wait', 'says says-wait'])
     }
+    // Never seen together with the loader's words. The page's mark, which the notice sets as it comes into the page,
+    // takes the loader's words out by the column's own fade. In a real browser, on the page that is built:
+    // `node tools/loaderfit.mjs --part=notice`, its rows COMES, at four windows, each as the browser is, with the
+    // animation interface taken away, and where the visitor's system asks for less motion.
+    expect(PRE_CSS).toContain('\nhtml[data-cannot] .pre-col{opacity:0}\n')
+    // A visitor who asked for less motion has the loader's words gone at once.
+    expect(PRE_CSS).toContain('\n@media (prefers-reduced-motion:reduce){\n.pre-veil,.pre-ring,.pre-col,.pre-half>i,.pre-tip{transition:none}\n')
+    // The notice waits as long as that fade and 20 ms more, and comes in 520 ms; with less motion asked it is there
+    // at once. Both sheets start their rule in the frame in which the mark and the line come.
+    expect(SAYS_CSS).toContain('\n.says-wait{animation:says-in 520ms ease 440ms both}\n@keyframes says-in{from{opacity:0}}\n')
+    expect(SAYS_CSS).toContain('\n@media (prefers-reduced-motion:reduce){.says-wait{animation:none}')
     // The loader's words go in 420 ms: that is the column's own rule in the loader's sheet, wherever the column stands
     // (its place is the loader's own to keep, tests/loader.test.ts).
     expect(PRE_CSS).toMatch(/\.pre-col\{[^}]*;transition:opacity 420ms ease,/)
     // A visitor who asked for less motion has the line at once.
     expect(set({ hidden: false, dataset: { pre: 'held' } }, true).moved).toEqual([])
     // At least as large as the loader's text, at the three sizes of the sheets and on a phone lying on its side. The
-    // loader's text is 0.074 of the glass's radius between 16px and 21px, and 3.975vw between 12px and 16px on an upright
-    // phone. On a page of three to two and wider, where the loader's words stand beside the glass (Order 688, B6), it is
-    // the smaller of that 0.074 of the radius and 0.0405 of the room beside the arc, 21px at the most and 1.25vw between
-    // 13px and 16px at the least (src/loader/look.ts); the radius is as measured, the arc's is 1.06 of it.
-    expect(PRE_CSS).toContain('--u:clamp(16px,calc(var(--gr)*.074),21px)')
-    expect(PRE_CSS).toContain('.pre{--u:clamp(12px,3.975vw,16px);')
-    expect(PRE_CSS).toContain(';--u:clamp(clamp(13px,1.25vw,16px),min(var(--w)*.0405,var(--gr)*.074),21px);')
-    expect(PRE_CSS).toContain('.pre{--w:calc(var(--gx) - var(--ring));')
+    // loader's text follows the room its plan has (Order 694, F1 and F2; src/loader/look.ts). Beside the glass of a wide
+    // page it is the smaller of 0.074 of the glass's radius and 0.0405 of the room beside the arc, 21px at the most and
+    // 0.025 of the way to the glass's middle column between 13px and 16px at the least. Beside the glass of a narrower
+    // page it is 0.074 of the radius, and a share of the side room at the most, between 12px and 18px. Under the globe
+    // it is 0.0795 of the way to the glass's middle column at the most. The radius is as measured on the built page, the
+    // arc's is 1.06 of it, the margin 8px or 0.03 of the radius, and the plan of each window is the one the built page
+    // takes there.
+    expect(PRE_CSS).toContain(';--wu:max(12px,var(--gx)*.0795);')
+    expect(PRE_CSS).toContain('.pre-side>*{--u:clamp(12px,min(var(--sw)/14.3,var(--gr)*.074),18px);')
+    expect(PRE_CSS).toContain(';--u:clamp(clamp(13px,var(--gx)*.025,16px),min(var(--sr)*.0405,var(--gr)*.074),21px);')
+    expect(PRE_CSS).toContain('.pre-side>*{--sr:calc(var(--gx) - var(--ring));')
     const clamp = (lo: number, v: number, hi: number): number => Math.min(hi, Math.max(lo, v))
-    const noticeAt = (w: number, h: number): number => clamp(17, Math.min(0.025 * h, 0.044 * w), 21)
     const beside = (w: number, r: number): number => clamp(clamp(13, 0.0125 * w, 16), Math.min(0.0405 * (w / 2 - 1.06 * r), 0.074 * r), 21)
-    for (const [w, h, text] of [
-      [1280, 720, beside(1280, 221.2608)],
-      [1920, 1080, beside(1920, 1080 / 3)],
-      [390, 844, clamp(12, 0.03975 * 390, 16)],
-      [844, 390, beside(844, 390 / 3)],
-      [960, 540, beside(960, 540 / 3)],
-      [1280, 900, clamp(16, 0.074 * (900 / 3), 21)],
-      [3840, 2160, 21],
+    const narrow = (w: number, r: number): number => clamp(12, Math.min((w / 2 - 1.06 * r - 2 * Math.max(8, 0.03 * r)) / 14.3, 0.074 * r), 18)
+    const under = (w: number): number => Math.max(12, 0.0795 * (w / 2))
+    // The notice's words, by its own sheet (Order 694, N1). Its floor is what lies under the row the base ends at,
+    // less a margin of 8px above and below and 20px at either side. The words are the page's size, 17px to 21px, and
+    // larger where the floor is high (`--g`): 0.044 of the page's width at the most, and of the floor's height
+    // 0.129, or 0.15 where the floor is wider than 25.5 of them. The floor bounds them: three lines hold in its
+    // height, or two where the longer sentence stands on one line, and no letter is under 12px.
+    // A globe that stopped has its button under its words, and beside them on a floor of 148px or less: there
+    // the words are as large as the floor and the width beside the button give, the page's size at the most.
+    expect(SAYS_CSS).toContain(";font:400 clamp(17px,min(2.5vh,4.4vw),21px)/1.46 'Jost',")
+    expect(SAYS_CSS).toContain('\n@supports (height:1cqh){.says{--g:min(4.4vw,max(12.9cqh,min(15cqh,100cqw/25.5)))}}\n')
+    expect(SAYS_CSS).toContain('\n.says-words{flex:0 0 100%;font-size:clamp(12px,max(22.8cqh,min(34.2cqh,100cqw/28.5)),max(1em,var(--g)));')
+    expect(SAYS_CSS).toContain('\n.says-lost .says-words{font-size:max(1em,var(--g))}\n')
+    expect(SAYS_CSS).toContain('\n@container says (max-height:148px){\n.says-lost .says-words{flex:0 1 auto;width:min-content;max-width:calc(100% - 124px);font-size:clamp(12px,min(34.2cqh,(100cqw - 108px)/13.7),1em)}\n')
+    const noticeAt = (w: number, h: number, row: number): number[] => {
+      const [fw, fh] = [w - 40, h - row - 16]
+      const page = clamp(17, Math.min(0.025 * h, 0.044 * w), 21)
+      const high = Math.max(page, Math.min(0.044 * w, Math.max(0.129 * fh, Math.min(0.15 * fh, fw / 25.5))))
+      const cannot = clamp(12, Math.max(0.228 * fh, Math.min(0.342 * fh, fw / 28.5)), high)
+      const lost = fh > 148 ? high : clamp(12, Math.min(0.342 * fh, (fw - 108) / 13.7), page)
+      return [cannot, lost]
+    }
+    // The row the base ends at is the one the page's first script tells at each window (index.html, `place`), as
+    // measured on the page that is built, to a tenth of a pixel: "root's row" in the rows NOTICE of
+    // `node tools/loaderfit.mjs --part=notice --sizes=1280x720,1920x1080,390x844,844x390,960x540,1280x900,3840x2160`.
+    for (const [w, h, row, text] of [
+      [1280, 720, 609.1, beside(1280, 221.2608)],
+      [1920, 1080, 930.4, beside(1920, 1080 / 3)],
+      [390, 844, 556.3, under(390)],
+      [844, 390, 315.5, narrow(844, 114.4929)],
+      [960, 540, 453.8, narrow(960, 164.7658)],
+      [1280, 900, 764.1, narrow(1280, 277.4902)],
+      [3840, 2160, 1905.2, 21],
     ] as const) {
-      expect(noticeAt(w, h), `${w} by ${h}`).toBeGreaterThanOrEqual(text)
+      for (const size of noticeAt(w, h, row)) expect(size, `${w} by ${h}`).toBeGreaterThanOrEqual(text)
     }
     // No loader in the page, a loader that is out of sight, or one that is on its way out (the page is revealed): the
-    // notice lies where it lay, across the page, as the test above has it.
+    // first two have the notice at once: the same line, across the page's width and under the base, by the same rule
+    // of the sheet, and with no wait. The third is still seen while it goes, and its words go by the same fade: the
+    // notice waits for them as it does where the loader stands (before Order 694 it came at once there).
     for (const pre of [null, { hidden: true, dataset: { pre: 'on' } }, { hidden: false, dataset: { pre: 'out' } }] as Pre[]) {
       const glass = set(pre)
-      expect(glass.line).toContain('inset: 0')
-      expect(glass.line).toContain('font-size: 15px')
-      expect(glass.line).not.toContain('height: 30%')
-      expect(glass.moved).toEqual([])
+      expect([glass.line, glass.moved]).toEqual([[''], []])
+      expect(named(pre)).toBe(pre && !pre.hidden ? 'says says-lost says-wait' : 'says says-lost')
     }
     // The page's callers are as they were: the place is the notice's own to find.
     expect(main).toContain("    if (!capture && ui) showCannot(ui, stopped ? 'lost' : 'cannot')\n")
