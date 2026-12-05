@@ -452,15 +452,10 @@
         try {
           if (pre.parentNode) document.fonts.load("1em 'Jost Pre'")
         } catch (e) {}
-        // A page whose script does not come loads nothing: the loader goes, and the still stands alone, as it did before.
-        window.addEventListener(
-          'error',
-          function (e) {
-            if (e.target && e.target.tagName === 'SCRIPT' && pre.parentNode) pre.parentNode.removeChild(pre)
-          },
-          true
-        )
       })()
+      // What the page does where its script does not come, or fails as it starts (Order 693, M4), is written here by
+      // the build (vite.config.ts), out of the page's own words and looks (src/ui/answer.ts).
+      /*lost:script*/
     </script>
     <i id="first-laid" hidden></i>
     <script type="module" src="/src/main.ts"></script>

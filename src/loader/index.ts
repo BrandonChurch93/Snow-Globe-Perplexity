@@ -73,6 +73,11 @@ export interface Attached {
 export interface Pre {
   gate: Gate
   attach(deps: Attached): void
+  /**
+   * The page stays as it stands and says so (src/main.ts; Order 693, M4: its script failed as it started, with the
+   * loader begun). Nothing more is counted, and the loader goes as it goes where the page's picture is gone.
+   */
+  stays(): void
 }
 
 type Phase = 'first' | 'sight' | 'picture' | 'make' | 'last' | 'probe' | 'settle' | 'shown' | 'open' | 'over'
@@ -911,5 +916,5 @@ export function begin(canvas: HTMLCanvasElement, stay?: () => void): Pre | null 
     raf = page.requestAnimationFrame(tick)
   }
 
-  return { gate, attach }
+  return { gate, attach, stays: lost }
 }

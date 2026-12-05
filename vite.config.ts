@@ -4,6 +4,8 @@ import raw from './config/showcase.json' with { type: 'json' }
 import { existsSync, readFileSync } from 'node:fs'
 import { configProblems } from './src/configCheck.ts'
 import { CSS as PRE_CSS, FACE as PRE_FACE, html as preNodes } from './src/loader/look.ts'
+import { GO_MS } from './src/loader/look.ts'
+import { answer } from './src/ui/answer.ts'
 import { grids } from './tools/lib/grids.mjs'
 import { approvedPresent, engineHash, packageVersions, writeAssetIndex } from './tools/lib/hashes.mjs'
 
@@ -45,7 +47,9 @@ const page = (): Plugin => ({
     html
       .replaceAll('%NAME%', raw.name)
       .replace('<!--pre:css-->', () => preSheet())
-      .replace('<!--pre:nodes-->', () => preNodes()),
+      .replace('<!--pre:nodes-->', () => preNodes())
+      // The page's answer to a script that does not come (Order 693, M4): in the page's first script, in the page itself.
+      .replace('/*lost:script*/', () => answer(GO_MS).trim()),
 })
 
 export default defineConfig({

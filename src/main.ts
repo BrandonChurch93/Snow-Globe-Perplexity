@@ -26,16 +26,17 @@ declare global {
     liveSim?: LiveRunner
     /** Set by a tool before any script of the page runs (tools/lib/shaders.mjs): the page it draws from asks the shader compiler. */
     shaderCheck?: boolean
+    /**
+     * The page's last word for the page's first script (index.html; Order 693, M4), which hears the browser report
+     * that this script failed as it started. Not there before the watch of the context is; null once the page has said
+     * its words, or the app is there to answer for it.
+     */
+    lastWord?: (() => void) | null
   }
 }
 
 /** The longest the app waits for the page's own first frame before it sets up: a page that is given no frames is not waited for. */
 const PAGE_FRAME_MS = 100
-/**
- * The longest the page waits for the pre-loader's script: as long as the loader itself gives a server that does not
- * answer (src/loader/index.ts, SILENT_MS). A script that is not there by then is one that does not come.
- */
-const LOADER_MS = 20_000
 
 const params = readParams(location.search)
 const canvas = document.getElementById('view') as HTMLCanvasElement
@@ -57,8 +58,10 @@ if (!capture && document.visibilityState === 'visible') {
   })
 }
 // The pre-loader's script is waited for before the graphics are set up: from the context that is made to the app that
-// answers for it nothing is waited for, so a context the browser takes away is answered whenever it goes.
-const loader = loading ? await Promise.race([loading, new Promise<null>((resolve) => setTimeout(resolve, LOADER_MS, null))]) : null
+// answers for it nothing is waited for, so a context the browser takes away is answered whenever it goes. No clock runs
+// beside this wait (Order 693, M4): a script that is slow is waited for, as the files are. One that the browser reports
+// as failed is no loader (`loading`), and the page answers that at its end (`giveUp`).
+const loader = loading ? await loading : null
 // A page that draws for a visitor answers a context the browser takes away (src/app/lost.ts) and does not ask the compiler
 // what it said of a shader (src/core/gl.ts). A capture page is watched by its tool, which reads both. A tool that draws
 // from a visitor's route and reads the console keeps the compiler's question by a mark it sets on the window before this
@@ -80,6 +83,19 @@ const stay = (): void => {
   }
   const ui = document.getElementById('ui')
   if (ui && document.documentElement.dataset.cannot === undefined) showCannot(ui, 'lost')
+}
+/**
+ * The same word for the page's first script (index.html; Order 693, M4), from here until the app is there to answer.
+ * That script hears the browser report an error this one threw as it started, lays the still where none lies and takes
+ * the loader's nodes out. A loader that has begun is told here: it counts nothing more, and goes as it goes where the
+ * page stays (src/loader/index.ts, `stays`).
+ */
+let counting: { stays(): void } | null = null
+if (visitor) {
+  window.lastWord = (): void => {
+    stay()
+    counting?.stays()
+  }
 }
 const made = (() => {
   try {
@@ -109,10 +125,13 @@ const made = (() => {
     return null
   }
 })()
+// A visitor's page that was given no context has said its words: the page's first script has nothing to add to them.
+if (!made) window.lastWord = null
 // A visitor's page that was given no context ends here, on its words: nothing below this line runs for it.
 const gfx = made ?? (await new Promise<never>(() => undefined))
 // The loader stands before the first file is asked for, so that it counts every byte.
 const pre = loader?.begin(canvas, stay) ?? null
+counting = pre
 const assets = new Assets()
 // The live page draws its first picture from what that picture needs and fetches the rest behind it (src/app/app.ts). Every other
 // page waits for the whole set. `detail=first` holds any page at the first files: `npm run firstlook` measures what they cost with it.
@@ -198,6 +217,9 @@ if (capture) {
   if (params.diag) window.liveSim = sim
   const bridge = startApp({ gfx, stage, sim, particles, loop, assets, params, ready, context, gate: pre?.gate })
   pre?.attach({ gfx, stage, sim, assets, bridge, ready, params, host: pageHost })
+  // The app is there to answer for the page from here on (src/app/lost.ts, src/loader/index.ts): the page's first
+  // script adds no word to an error that is reported later (index.html).
+  window.lastWord = null
   // A visitor's page that is not given its loader cannot be held until all of it is ready, and it is not opened half
   // ready: its picture is given up once the app is there to answer, and the page answers as it answers a picture that
   // is gone (src/loader/host.ts, src/app/lost.ts).

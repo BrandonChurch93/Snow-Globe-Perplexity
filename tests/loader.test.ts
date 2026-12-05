@@ -2220,8 +2220,10 @@ describe('the loader in the page from its first paint', () => {
     expect(script).toContain('else pre.parentNode.removeChild(pre)')
     // Its face is asked for there and then, by the name the build gives it: the first paint does not wait to ask.
     expect(script).toContain(`if (pre.parentNode) document.fonts.load("1em '${FACE}'")`)
-    // And where the page's script does not come at all, it goes: nothing is loading there.
-    expect(script).toContain("if (e.target && e.target.tagName === 'SCRIPT' && pre.parentNode) pre.parentNode.removeChild(pre)")
+    // And where the page's script does not come at all, it goes by its fade as the page says so, and is not cut away
+    // any more (Order 693, M4): the build writes that part of the script at its place (tests/script-lost.test.ts runs it).
+    expect(script).not.toContain("if (e.target && e.target.tagName === 'SCRIPT' && pre.parentNode) pre.parentNode.removeChild(pre)")
+    expect(script).toContain('\n      /*lost:script*/\n')
     expect(read('src/main.ts')).toContain("\nconst gated = params.mode === 'live' && new URLSearchParams(location.search).get('detail') !== 'first' && window.firstStill !== undefined\n")
   })
 
@@ -3549,7 +3551,7 @@ describe('a visitor’s page that is not given its loader', () => {
 
   it('is given up once the app is there to answer, and nothing is waited for between the context that is made and that answer', () => {
     const main = read('src/main.ts')
-    const waited = main.indexOf('const loader = loading ? await Promise.race([loading, new Promise<null>((resolve) => setTimeout(resolve, LOADER_MS, null))]) : null')
+    const waited = main.indexOf('\nconst loader = loading ? await loading : null\n')
     const watched = main.indexOf('const context = visitor ? new ContextWatch(canvas) : null')
     const made = main.indexOf('const pre = loader?.begin(canvas, stay) ?? null')
     const files = main.indexOf('const assets = new Assets()')
@@ -3579,10 +3581,16 @@ describe('a visitor’s page that is not given its loader', () => {
     expect(main.slice(0, watched).match(/\bawait\b/g)?.length).toBe(2)
   })
 
-  it('waits for its loader as long as the loader gives a server that does not answer', () => {
-    const ms = (text: string, name: string): number => Number(new RegExp(`const ${name} = ([0-9_]+)`).exec(text)?.[1]?.replace(/_/g, ''))
-    expect(ms(read('src/main.ts'), 'LOADER_MS')).toBe(20_000)
-    expect(ms(read('src/main.ts'), 'LOADER_MS')).toBe(ms(read('src/loader/index.ts'), 'SILENT_MS'))
+  it('sets no clock beside the wait for the loader’s script (read from src/main.ts): the script is waited for until it comes, and one that fails is no loader', () => {
+    // Order 693, M4: what decides is an error the browser reports, and not the time since the start. A real browser is
+    // asked by `npm run promises -- --only M4`, which holds the script back for a minute and then lets it go.
+    const main = read('src/main.ts')
+    expect(main).not.toMatch(/LOADER_MS|Promise\.race/)
+    expect(main).toContain("\nconst loading = gated ? import('./loader/index').catch(() => null) : null\n")
+    expect(main).toContain('\nconst loader = loading ? await loading : null\n')
+    // The two clocks of the script are those of the page's own first frame.
+    expect(main.match(/setTimeout\(/g)).toHaveLength(2)
+    expect(main).toContain('    requestAnimationFrame(() => setTimeout(resolve, 0))\n    setTimeout(resolve, PAGE_FRAME_MS)\n')
   })
 })
 
