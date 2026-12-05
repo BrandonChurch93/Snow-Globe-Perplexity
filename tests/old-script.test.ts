@@ -37,7 +37,7 @@ const PLACE = '<!--no:module-->'
 const script = old(said(copySource, 'cannot'), FACE)
 /** The page's first script, joined as the build joins it (vite.config.ts): the reader of the record and the answer in their places. */
 const firstSource = /<script>([\s\S]*?)<\/script>/.exec(html)?.[1] ?? ''
-const first = firstSource.replace('/*again:mark*/', () => reader().trim()).replace('/*lost:script*/', () => answer(GO_MS).trim())
+const first = firstSource.replace('/*again:mark*/', () => reader().trim()).replace('/*lost:script*/', () => answer(GO_MS, said(copySource, 'cannot')).trim())
 
 interface Node {
   type: string
@@ -249,7 +249,7 @@ describe('the script for a browser without module scripts: its text, read by the
     expect(firstSource).toContain('/*lost:script*/')
     expect(first).not.toMatch(/\/\*again:mark\*\/|\/\*lost:script\*\//)
     expect(first).toContain(reader().trim())
-    expect(first).toContain(answer(GO_MS).trim())
+    expect(first).toContain(answer(GO_MS, said(copySource, 'cannot')).trim())
     none(newer(first))
   })
 
@@ -444,13 +444,15 @@ function page(o: Opts = {}) {
     createElement: (tag: string) => {
       const part = new Part(tag)
       made.push(part)
+      // The first script's answer asks a canvas of its own whether this browser draws at all (src/ui/answer.ts): here it does. The script of this file makes no canvas.
+      if (tag === 'canvas') Object.assign(part, { getContext: () => ({}) })
       return part
     },
     createTextNode: (text: string) => text,
     querySelectorAll: (q: string) => (q === 'script[type="module"][src]' ? [own] : []),
   }
   const run = (text: string): void => void new Function('window', 'document', text)(win, doc)
-  if (o.answer) run(answer(GO_MS))
+  if (o.answer) run(answer(GO_MS, said(copySource, 'cannot')))
   const tell = (e: unknown): void => {
     for (const [type, fn] of heard) if (type === 'error') fn(e)
   }

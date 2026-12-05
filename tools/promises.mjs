@@ -513,18 +513,30 @@ const spreadOf = async (png) => {
  * script, answers for it, or holds it back; all else is the page's own. A load ends in the globe (the loader gone, the
  * live picture in), in the page's words over its still, or in neither within the time the row gives it. The words are
  * read from src/copy.ts. Every row says how many documents the page loaded, what the console carried as an error, and
- * what was thrown and caught by no one.
+ * what was thrown and caught by no one. In one row the browser is made to give no WebGL2: a script of the tool before
+ * the page's own makes getContext answer null for it and counts how often it was asked.
  */
 async function m4(browser, url) {
   const WORDS = /lost: '([^']+)'/.exec(fs.readFileSync(rel('src', 'copy.ts'), 'utf8'))?.[1] ?? ''
+  const CANNOT = /cannot: '([^']+)'/.exec(fs.readFileSync(rel('src', 'copy.ts'), 'utf8'))?.[1] ?? ''
   const html = fs.readFileSync(path.join(dist, 'index.html'), 'utf8')
   const main = /<script type="module"[^>]*\ssrc="[^"]*?(assets\/[^"]+)"/.exec(html)?.[1].split('/').pop()
   const parts = fs.readdirSync(path.join(dist, 'assets')).filter((f) => f.endsWith('.js'))
   const part = (name) => parts.find((f) => f.startsWith(name + '-')) ?? null
   const THROWN = 'thrown by the tool as the script starts'
 
-  const load = async (id, { refuse = null, answer = null, hold = null, max = 300000 } = {}) => {
+  const load = async (id, { refuse = null, answer = null, hold = null, max = 300000, noWebgl2 = false } = {}) => {
     const context = await browser.newContext({ viewport: SIZE, deviceScaleFactor: 1 })
+    if (noWebgl2)
+      await context.addInitScript(() => {
+        const real = HTMLCanvasElement.prototype.getContext
+        window.webgl2Asked = 0
+        HTMLCanvasElement.prototype.getContext = function (kind, ...rest) {
+          if (kind !== 'webgl2') return real.call(this, kind, ...rest)
+          window.webgl2Asked++
+          return null
+        }
+      })
     const page = await context.newPage()
     const log = listen(page, url)
     await log.ready
@@ -569,9 +581,11 @@ async function m4(browser, url) {
     }
     const png = await page.screenshot({ path: path.join(out, `${id}.png`) }).catch(() => null)
     const spread = png ? await spreadOf(png) : NaN
+    // How often a canvas of the last document was asked for a context for WebGL2, where the tool gives none.
+    const asks = noWebgl2 ? await page.evaluate(() => window.webgl2Asked ?? null).catch(() => null) : undefined
     const ms = Date.now() - began
     await context.close()
-    return { ...last, kind, ms, wordsAt, secondAt, spread, log, note, target }
+    return { ...last, kind, ms, wordsAt, secondAt, spread, log, note, target, asks }
   }
 
   const secs = (ms) => (ms === null || ms === undefined ? 'never' : (ms / 1000).toFixed(1) + ' s')
@@ -584,9 +598,12 @@ async function m4(browser, url) {
     `${r.words ? `in their line ${r.buttons.length ? r.buttons.map((b) => `the button "${b}"`).join(' and ') : 'no button'}; ` : ''}` +
     `loader ${r.pre}; still: ${r.still.pictures} picture(s) at opacity ${r.still.opacity}; canvas ${r.canvas ? `opacity ${r.canvas.opacity}${r.canvas.live ? ', live' : ''}` : 'none'}; the screen's brightness spreads by ${deg(r.spread, 1)} of 255; ` +
     `${r.target ? `${r.target} asked ${r.note.asked} time(s)${r.note.letGoAt !== null ? `, first at ${secs(r.note.askedAt)}, let go at ${secs(r.note.letGoAt)}` : ''}; ` : ''}` +
+    `${r.asks === undefined ? '' : `a canvas asked for a context for webgl2 ${r.asks === null ? 'an unknown number of' : r.asks} time(s) and given none; the line has the names "${r.line ? r.line.names : ''}"; `}` +
     `console errors: ${list(r.log.errors)}; thrown and not caught: ${list(r.log.uncaught)}`
   const inWords = (r) => r.kind === 'words' && r.words === WORDS && r.said.filter((t) => t === WORDS).length === 1 && r.buttons.length === 1 && r.buttons[0] === AGAIN && r.pre === 'gone' && r.still.pictures > 0 && r.spread > 2
   const inGlobe = (r) => r.kind === 'globe' && !r.words && r.cannot === null && r.wordsAt === null && r.spread > 2
+  // The words of a browser that cannot draw: once, alone in their line, which has the one name of the notice and no button.
+  const inCannot = (r) => r.kind === 'words' && r.words === CANNOT && r.said.length === 1 && r.said[0] === CANNOT && r.buttons.length === 0 && r.controls.length === 0 && r.line.names === SAYS.line && r.pre === 'gone' && r.still.pictures > 0 && r.spread > 2
   const WANT_WORDS = `the still with the words "${WORDS}" said once and the one button "${AGAIN}" in their line, the loader gone, a picture on the screen; in the console nothing beyond the request that did not come`
   const want = (id) => !onlyRows || onlyRows.includes(id)
   const kept = {}
@@ -634,6 +651,13 @@ async function m4(browser, url) {
     const promise = 'the main script fails as it starts with the loader begun (the tool answers for it with the script itself, made to throw where it reads `sim` from the address): the same'
     if (places !== 1) row('M4', 'M4.13', promise, `${WANT_WORDS}, and the error the tool threw`, `the built script reads \`sim\` at ${places} places, not at one: the tool cannot make this case`, null)
     else await run('M4.13', promise, `${WANT_WORDS}, and the error the tool threw`, { answer: { file: main, status: 200, type: 'text/javascript', body: whole.replace(PLACE, `.get((()=>{throw new Error('${THROWN}')})())`) }, max: 20000 }, (r) => inWords(r) && beyond(r, (t) => t.includes(THROWN)).length === 0)
+  }
+  // Where the browser gives no WebGL2 a second load would end as the first: the page does not say that a reload helps.
+  if (want('M4.14')) {
+    const promise = "the main script fails as it starts, as in M4.5, in a browser that gives no WebGL2 (a script before the page's own makes getContext answer null for webgl2): the page says the words of a browser that cannot draw, once, and offers no reload"
+    const expected = `the still with the words "${CANNOT}" said once, alone in a line with the name "${SAYS.line}" and no button, the loader gone, a picture on the screen; a canvas asked for a context for webgl2 once; in the console the error the tool threw and nothing else`
+    if (!CANNOT || !SAYS.line) row('M4', 'M4.14', promise, expected, 'the tool finds no line cannot in src/copy.ts or no name of the notice in src/loader/look.ts: it cannot tell the words', null)
+    else await run('M4.14', promise, expected, { answer: { file: main, status: 200, type: 'text/javascript', body: `throw new Error('${THROWN}')\n` }, max: 20000, noWebgl2: true }, (r) => inCannot(r) && r.asks === 1 && beyond(r, (t) => t.includes(THROWN)).length === 0)
   }
 }
 

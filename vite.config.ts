@@ -53,8 +53,9 @@ const page = (): Plugin => ({
       .replace('<!--pre:nodes-->', () => preNodes())
       // Whether a document is the one load the page made by itself after a lost drawing (Order 693, M5).
       .replace('/*again:mark*/', () => reader().trim())
-      // The page's answer to a script that does not come (Order 693, M4): in the page's first script, in the page itself.
-      .replace('/*lost:script*/', () => answer(GO_MS).trim())
+      // The page's answer to a script that does not come (Order 693, M4): in the page's first script, in the page itself,
+      // with the words for a browser that cannot draw as src/copy.ts has them.
+      .replace('/*lost:script*/', () => answer(GO_MS, said(readFileSync(new URL('./src/copy.ts', import.meta.url), 'utf8'), 'cannot')).trim())
       // The page's word for a browser that knows no module scripts (Order 693, M8): a script of its own behind the first,
       // with the words for a browser that cannot draw as src/copy.ts has them.
       .replace('<!--no:module-->', () => oldLine(said(readFileSync(new URL('./src/copy.ts', import.meta.url), 'utf8'), 'cannot'), PRE_FACE)),
