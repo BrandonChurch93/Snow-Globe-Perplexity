@@ -400,6 +400,11 @@ export function hearZoom(zoom: Zoom, canvas: HTMLElement, page: Window, ears: Zo
   // `hearDrag`). Its lifting may then be told to something else and never to the canvas: a finger that stayed in the
   // count would make the next finger alone a second one, which zooms and turns nothing.
   canvas.addEventListener('lostpointercapture', lifted)
+  // A capture that goes elsewhere before the browser has given it to the canvas is told to the canvas neither as a loss
+  // nor as a lifting (measured in a real browser, tools/promises.mjs, M2). The lifting is told to what took the finger,
+  // and so to the page: it is heard there as well, before anything else in the page can keep it.
+  page.addEventListener('pointerup', lifted, true)
+  page.addEventListener('pointercancel', lifted, true)
 
   page.addEventListener('keydown', (e) => {
     if (!ears.open() || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return

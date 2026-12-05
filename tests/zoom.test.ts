@@ -956,6 +956,7 @@ describe('the wheel: the ways in', () => {
   const wired = () => {
     vi.stubGlobal('HTMLElement', class {})
     const canvas = new Glass()
+    const win = new Node()
     const look = new Look()
     const drag = new Drag(look)
     const zoom = new Zoom()
@@ -963,14 +964,14 @@ describe('the wheel: the ways in', () => {
     zoom.rig(far(hd.width, hd.height), hd.width / hd.height, hd.height)
     const state = { two: 0 }
     const hand = hearDrag(canvas as unknown as HTMLElement, drag, { open: () => true, stirred: () => undefined, wide: () => hd.width })
-    hearZoom(zoom, canvas as unknown as HTMLElement, new Node() as unknown as Window, {
+    hearZoom(zoom, canvas as unknown as HTMLElement, win as unknown as Window, {
       open: () => true,
       twoFingers: () => {
         state.two++
         hand.drop()
       },
     })
-    return { canvas, look, drag, zoom, state }
+    return { canvas, win, look, drag, zoom, state }
   }
   /** A finger as a browser sends it, at a time in milliseconds. The first finger down is the primary pointer. */
   const finger = (to: Node, type: string, id: number, x: number, y: number, at: number, primary = true): void => {
@@ -1023,6 +1024,25 @@ describe('the wheel: the ways in', () => {
     expect(state.two).toBe(1)
     expect(zoom.asked).toBe(near)
     expect(look.yaw).not.toBe(0)
+  })
+
+  it('forgets a finger whose lifting is told to the page and not to the canvas: a capture that went elsewhere before the canvas was given it', () => {
+    // Measured in a real browser (tools/promises.mjs, M2): the canvas is then told of the finger's coming down and of
+    // nothing more, neither a loss nor a lifting. The lifting is told to what took the finger, and so to the window.
+    const { canvas, win, look, zoom, state } = wired()
+    finger(canvas, 'pointerdown', 1, 900, 540, 1000)
+    finger(win, 'pointerup', 1, 900, 540, 1100)
+    finger(canvas, 'pointerdown', 2, 1000, 540, 2000)
+    finger(canvas, 'pointermove', 2, 700, 540, 2100)
+    expect({ second: state.two, held: look.held, turned: look.yaw !== 0, asked: zoom.asked }).toEqual({ second: 0, held: true, turned: true, asked: 0 })
+    finger(canvas, 'pointerup', 2, 700, 540, 2200)
+    // A cancel told to the page does the same, and the lifting of a finger the canvas never knew does nothing.
+    finger(canvas, 'pointerdown', 3, 900, 540, 3000)
+    finger(win, 'pointercancel', 3, 900, 540, 3100)
+    finger(win, 'pointerup', 9, 900, 540, 3200)
+    finger(canvas, 'pointerdown', 4, 1000, 540, 4000)
+    expect(state.two).toBe(0)
+    expect(zoom.asked).toBe(0)
   })
 })
 
