@@ -36,6 +36,14 @@ const FILM_SMALL = {
   sha256: '995aeb1042c756be4daaccd7f99f9a110cc2372c14f1f41f4918664096d292b4',
 }
 
+/** The tab's sign, on both pages: a PNG of 32 by 32 px. It is written into the page as the address of its icon, so that no
+    request is made for it, and is held to these bytes. */
+const SIGN = {
+  from: 'review/src/sign.png',
+  bytes: 931,
+  sha256: '8c4143939194330f32d5f6913467e1d2634f17ac915bea2f8903f19883d25c4a',
+}
+
 const FONTS = ['jost-latin-wght-normal.woff2', 'OFL.txt']
 
 /** How wide a picture stands in each place, for the browser's choice between its two widths. */
@@ -233,6 +241,13 @@ for (const font of FONTS) {
   if (!fs.existsSync(path.join(root, 'public', 'fonts', font))) stop(`public/fonts/${font} is not there.`)
 }
 
+// The tab's sign has its bytes and its sum. The icon line of the head gets it as an address that holds its own data.
+const signFrom = path.join(root, SIGN.from)
+await hold(signFrom, SIGN, "The tab's sign in review/src")
+const sign = fs.readFileSync(signFrom)
+if (createHash('sha256').update(sign).digest('hex') !== SIGN.sha256) stop(`The tab's sign in review/src changed while it was read. It is held to ${SIGN.sha256}.`)
+const icon = `data:image/png;base64,${sign.toString('base64')}`
+
 // The films: each has its bytes and its sum in the place it is read from.
 const smallFrom = path.join(root, FILM_SMALL.from)
 const inTree = path.join(root, FILM_B.from)
@@ -374,6 +389,7 @@ const slots = {
   headline: esc(words.headline),
   lede: esc(words.lede),
   sumOfSmallCopy,
+  icon,
   smallCopy,
   player,
   facts,

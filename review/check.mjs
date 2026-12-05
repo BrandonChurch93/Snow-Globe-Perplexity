@@ -6,8 +6,9 @@
 //
 // 1. Every file of the folder is listed in MANIFEST.sha256 with its SHA-256, and nothing listed is missing. The folder
 //    holds the files a build writes, in the folders a build makes, and nothing else.
-// 2. No address in the page leads outside the folder, apart from the one link on page A. The head names an empty
-//    icon, so that the browser asks the root of the host for none. The films are named by the player alone. The head
+// 2. No address in the page leads outside the folder, apart from the one link on page A. The head names the page's
+//    icon as an address that holds its own data, the tab's sign, held by the SHA-256 of that address, so that the
+//    browser asks the root of the host for none. The films are named by the player alone. The head
 //    holds the page's policy, once and before anything is fetched, and the one style element whose sum it names.
 //    page.css, page.js, the typeface, its license and the 720p film are this repository's own files, each held by
 //    its SHA-256. Every "<" of index.html begins a tag in the one form a build writes, so no tag goes unread. The
@@ -56,9 +57,15 @@ const COPIED = [
   [FILM_SMALL, 'review/src/film/snow-globe-seasons-720p60.mp4'],
 ]
 
-/** The icon line of the head and its address, which holds its own data and is empty. Check 2 holds a page to exactly this line. */
-const ICON = 'data:,'
-const ICON_LINE = '<link rel="icon" href="data:,">'
+/** The icon line of the head. Its address holds its own data: the tab's sign, a PNG of 32 by 32 px and 931 bytes, as base64.
+    Check 2 holds a page to exactly this line, and the address in it to its length and its SHA-256. The empty address
+    that earlier builds wrote is named, and fails. */
+const ICON_BEGINS = 'data:image/png;base64,'
+const ICON_LENGTH = 1266
+const ICON_SHA256 = '65e38f7c975c9ec99e68d0169618a9efdda8adbe97d447c2cad35aac2725a672'
+const ICON_EMPTY = 'data:,'
+const ICON_LINE = (address) => `<link rel="icon" href="${address}">`
+const isTheIcon = (address) => address.length === ICON_LENGTH && address.startsWith(ICON_BEGINS) && createHash('sha256').update(address, 'utf8').digest('hex') === ICON_SHA256
 
 /** The policy line of the head. Check 2 holds a page to exactly this line, right after the line of the character set and so
     before anything is fetched. Only the sum in it belongs to the page: the SHA-256 of the text of the one style element. */
@@ -387,6 +394,32 @@ function readWebp(buf) {
   return { parts, wrong }
 }
 
+/** The parts of a PNG file that hold a picture and no text: the header, the colours, their transparency, the size of a pixel, the data, the end. */
+const PNG_PARTS = ['IHDR', 'PLTE', 'tRNS', 'pHYs', 'IDAT', 'IEND']
+
+function readPng(buf) {
+  const wrong = []
+  if (buf.length < 33 || !buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) || buf.readUInt32BE(8) !== 13 || buf.latin1Slice(12, 16) !== 'IHDR') return { parts: [], wrong: ['it is no PNG file'], width: 0, height: 0 }
+  const parts = []
+  let at = 8
+  let ended = false
+  while (at + 12 <= buf.length && !ended) {
+    const size = buf.readUInt32BE(at)
+    const type = buf.latin1Slice(at + 4, at + 8)
+    parts.push(type)
+    if (!PNG_PARTS.includes(type)) wrong.push(`a part ${JSON.stringify(type)} of ${size} bytes at ${at}`)
+    if (at + 12 + size > buf.length) {
+      wrong.push(`its part ${JSON.stringify(type)} at ${at} runs past its end`)
+      break
+    }
+    ended = type === 'IEND'
+    at += 12 + size
+  }
+  if (!ended) wrong.push('it has no end part')
+  else if (at !== buf.length) wrong.push('bytes stand behind its last part')
+  return { parts, wrong, width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) }
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Addresses
 
@@ -533,12 +566,12 @@ function searchRecords(buf, name, film, mayStamp) {
   return spans
 }
 
-function checkPicture(buf, name) {
+function checkPicture(buf, name, kind = 'webp') {
   count4.pictures++
-  const picture = readWebp(buf)
+  const picture = kind === 'png' ? readPng(buf) : readWebp(buf)
   for (const line of picture.wrong) miss(4, `${name}: ${line}`)
   searchRecords(buf, name, null, false)
-  return picture.parts.join('+')
+  return picture.parts.join('+') + (kind === 'png' ? `, ${picture.width} by ${picture.height} px` : '')
 }
 
 let index = null
@@ -566,11 +599,11 @@ for (const file of found.files) {
       .replace(/[\u00ad\u200b-\u200d\u2060\ufeff]/g, '')
     if (plain !== text) searchWords(Buffer.from(plain, 'utf8'), `${file}, with what stands behind its signs written out`, null)
     let n = 0
-    for (const one of text.matchAll(/data:[^,"'()\s]*;base64,([A-Za-z0-9+/=]+)/g)) {
-      const inner = Buffer.from(one[1], 'base64')
+    for (const one of text.matchAll(/data:([^,;"'()\s]*)(?:;[^,"'()\s]*)?;base64,([A-Za-z0-9+/=]+)/g)) {
+      const inner = Buffer.from(one[2], 'base64')
       n++
       searchWords(inner, `${file}, picture ${n} written into it, unpacked`, null)
-      fact.inner = (fact.inner ?? []).concat(`${inner.length} bytes, ${checkPicture(inner, `${file}, picture ${n} written into it`)}`)
+      fact.inner = (fact.inner ?? []).concat(`${inner.length} bytes, ${checkPicture(inner, `${file}, picture ${n} written into it`, one[1] === 'image/png' ? 'png' : 'webp')}`)
     }
   }
 
@@ -678,9 +711,9 @@ const listOf = (object) => Object.entries(object).map(([key, n]) => `${key}: ${n
   for (const [address, where] of all) {
     if (/^data:/i.test(address)) {
       inner++
-      if (address === ICON && where === 'index.html, href of <link>') icons++
+      if (isTheIcon(address) && where === 'index.html, href of <link>') icons++
       else if (smallCopy !== null && address === smallCopy && where === 'index.html, a <style>, url()') smalls++
-      else miss(2, `An address that holds its own data, other than the cover's small picture in the style element and the head's empty icon: ${where}: ${address.slice(0, 60)}`)
+      else miss(2, `An address that holds its own data, other than the cover's small picture in the style element and the head's icon, which is held by its SHA-256: ${where}: ${address.slice(0, 60)}`)
       continue
     }
     if (/^[a-z][a-z0-9+.-]*:/i.test(address) || address.startsWith('//')) {
@@ -696,14 +729,20 @@ const listOf = (object) => Object.entries(object).map(([key, n]) => `${key}: ${n
       distinct.add(whole)
     }
   }
-  say(2, `${all.length} addresses stand in index.html, page.css and page.js. ${inside} are paths inside the folder and name ${distinct.size} of its files, all there. ${inner} hold their own data: the cover's small picture in the style element and the head's empty icon.`)
+  say(2, `${all.length} addresses stand in index.html, page.css and page.js. ${inside} are paths inside the folder and name ${distinct.size} of its files, all there. ${inner} hold their own data: the cover's small picture in the style element and the head's icon.`)
   // The icon. A page that names none lets the browser ask the root of its host for /favicon.ico by itself, and that
-  // request leaves the folder. So the head names one that holds its own data and is empty: this line, letter for letter, once.
+  // request leaves the folder. So the head names one that holds its own data, the tab's sign: one line, once, and the
+  // address in it is held by its length and its SHA-256. The empty address of earlier builds fails.
   const head = /<head\b[^>]*>([\s\S]*?)<\/head>/i.exec(html)?.[1] ?? ''
-  const iconLines = markup.tags.filter((tag) => tag.name === 'link' && tag.attributes.some(([name, value]) => name === 'rel' && /icon/i.test(value))).map((tag) => tag.text)
-  if (!head.includes(ICON_LINE)) miss(2, `The head lacks the icon line ${ICON_LINE}. Without it a browser asks the root of the host for /favicon.ico, and that request leaves the folder.`)
-  if (iconLines.length !== 1 || iconLines[0] !== ICON_LINE || icons !== 1) miss(2, `The page names its icon ${iconLines.length} times and holds the empty address ${icons} times in a <link>. It is to stand once, as ${ICON_LINE}.`)
-  say(2, `The head names the page's icon itself, once, as ${ICON_LINE}: an address that holds its own data and is empty. No request for an icon leaves the folder.`)
+  const iconTags = markup.tags.filter((tag) => tag.name === 'link' && tag.attributes.some(([name, value]) => name === 'rel' && /icon/i.test(value)))
+  const iconAddress = iconTags.length === 1 ? (iconTags[0].attributes.find(([name]) => name === 'href')?.[1] ?? null) : null
+  const shownIcon = ICON_LINE(`${ICON_BEGINS}...`)
+  const iconHeld = iconAddress !== null && isTheIcon(iconAddress)
+  if (iconTags.length === 0) miss(2, `The head lacks the icon line ${shownIcon}. Without it a browser asks the root of the host for /favicon.ico, and that request leaves the folder.`)
+  else if (iconAddress === ICON_EMPTY) miss(2, `The icon line holds the empty address ${ICON_EMPTY} of an earlier build. It is to hold the tab's sign: ${ICON_LENGTH} characters with the SHA-256 ${ICON_SHA256}.`)
+  else if (iconAddress !== null && !iconHeld) miss(2, `The icon line holds an address of ${iconAddress.length} characters with the SHA-256 ${createHash('sha256').update(iconAddress, 'utf8').digest('hex')}. It is to hold the tab's sign: ${ICON_LENGTH} characters with the SHA-256 ${ICON_SHA256}.`)
+  if (iconTags.length !== 1 || !iconHeld || iconTags[0].text !== ICON_LINE(iconAddress) || !head.includes(iconTags[0].text) || icons !== 1) miss(2, `The page names its icon ${iconTags.length} times and holds the sign's address ${icons} times in a <link>. It is to stand once, in the head, as ${shownIcon}.`)
+  else say(2, `The head names the page's icon itself, once, as ${shownIcon}: an address of ${ICON_LENGTH} characters that holds its own data, the tab's sign, and has the SHA-256 it is held to, ${ICON_SHA256}. No request for an icon leaves the folder.`)
   // The policy. One line of the head says what the page may load: its own files, the picture data written into it, the
   // film from memory, and of the styles written into the page the one element whose text has the SHA-256 the line names.
   // It stands right after the line of the character set, so nothing is fetched before it is read.
@@ -785,7 +824,7 @@ const listOf = (object) => Object.entries(object).map(([key, n]) => `${key}: ${n
 
 // 4
 {
-  say(4, `${count4.pictures} pictures, each made of picture data alone${[...facts.values()].some((fact) => fact.inner) ? ' (one of them is the small cover written into index.html)' : ''}; no EXIF, no XMP, no colour profile, no name of a tool, no run that reads as text.`)
+  say(4, `${count4.pictures} pictures, each made of picture data alone${facts.get('index.html')?.inner ? ` (${facts.get('index.html').inner.length} of them are written into index.html: ${facts.get('index.html').inner.join('; ')})` : ''}; no EXIF, no XMP, no colour profile, no name of a tool, no run that reads as text.`)
   for (const [file, fact] of facts) {
     if (!fact.film) continue
     const kinds = new Map()
