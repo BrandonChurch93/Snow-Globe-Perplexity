@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
-import { AGAIN, ANSWER_MS, ContextWatch, MEMORY, SOON_MS, STEP_MS, WAIT_MS, bornThenLost, drewBefore, type LossPage } from '../src/app/lost'
+import { ANSWER_MS, ContextWatch, LOAD_MS, MARK, MEMORY, SOON_MS, STEP_MS, WAIT_MS, bornThenLost, drewBefore, type LossPage } from '../src/app/lost'
+import { reader } from '../src/app/mark'
 import { LiveSession, type LiveSim } from '../src/app/session'
 import { config } from '../src/config'
 import { copy } from '../src/copy'
@@ -29,6 +30,10 @@ interface Opts {
   full?: boolean
   /** A browser that does not make the load: the call throws. */
   held?: boolean
+  /** What the tab's entry of the history holds as its state when the page begins. Left out, nothing: null. */
+  state?: unknown
+  /** A browser that does not let the entry be written: the call throws. */
+  fixed?: boolean
   season?: string
   /** The app is not there yet when the context goes. */
   late?: boolean
@@ -71,6 +76,10 @@ function page(o: Opts = {}) {
   const told = { stood: 0, cannot: 0 }
   /** The mark of a load as it read at the moment each load was asked for. */
   const marked: (string | undefined)[] = []
+  /** The state of the tab's entry as it read at the moment each load was asked for: the record of the load is in it. */
+  const records: unknown[] = []
+  /** The tab's entry of the history: its state. Its address is the page's (`location.href`), written with it. */
+  const entry: { state: unknown } = { state: 'state' in o ? o.state : null }
   /** What listens for the network at the window, each with whether it listens once. */
   const nets: { heard: () => void; once: boolean }[] = []
   /** What listens at the window for the page to be shown. */
@@ -112,20 +121,35 @@ function page(o: Opts = {}) {
       if (o.sealed || o.full) throw new Error('no storage')
       memory[key] = value
     },
+    removeItem: (key: string): void => {
+      if (o.sealed) throw new Error('no storage')
+      delete memory[key]
+    },
   }
   const href = o.address ?? 'https://globe.test/?quality=low&season=winter'
+  // The page loads the entry it stands in (Order 693, M5). A load at the address the page began with is kept in
+  // `reloads`, one at an address the page wrote into the entry right before it in `loads`.
+  const location = {
+    href,
+    reload: (): void => {
+      if (o.held) throw new Error('no load')
+      marked.push(memory[MEMORY])
+      records.push(entry.state)
+      if (location.href === href) reloads.push(href)
+      else loads.push(location.href)
+    },
+  }
   const win: LossPage = {
-    location: {
-      href,
-      replace: (to: string | URL): void => {
-        if (o.held) throw new Error('no load')
-        marked.push(memory[MEMORY])
-        loads.push(String(to))
+    location,
+    history: {
+      get state(): unknown {
+        return entry.state
       },
-      reload: (): void => {
-        if (o.held) throw new Error('no load')
-        marked.push(memory[MEMORY])
-        reloads.push(href)
+      // As a browser does it: the entry keeps a copy of what it is given, and the address with it.
+      replaceState: (state: unknown, _unused: string, to?: string | URL | null): void => {
+        if (o.fixed) throw new Error('no entry')
+        entry.state = structuredClone(state)
+        if (to != null) location.href = String(to)
       },
     },
     sessionStorage: store,
@@ -186,7 +210,7 @@ function page(o: Opts = {}) {
   const back = (persisted = true): void => {
     for (const fn of cached) fn({ persisted })
   }
-  return { back, watch, answer, win, canvas, gl, fire, show, waits, asks, loads, reloads, reached, memory, clock, told, marked, nets, nav, online, lose: () => fire('webglcontextlost'), giveBack: () => fire('webglcontextrestored') }
+  return { back, watch, answer, win, canvas, gl, fire, show, waits, asks, loads, reloads, reached, memory, clock, told, marked, records, entry, nets, nav, online, lose: () => fire('webglcontextlost'), giveBack: () => fire('webglcontextrestored') }
 }
 
 describe('a page whose WebGL context is taken away', () => {
@@ -195,27 +219,48 @@ describe('a page whose WebGL context is taken away', () => {
     expect(SOON_MS).toBe(120_000)
   })
 
-  it('tells the page it loads that this page loaded it: the mark stands before the window’s name, and a load that is not made leaves the name as it was (Order 680, M3)', () => {
-    expect(AGAIN).toBe('again:')
-    for (const name of ['', 'kept by the page that opened this one']) {
-      const p = page()
-      p.win.name = name
+  it('writes, right before its one load, a record with the time into the state of the entry it stands in, keeps what that state held, and neither reads nor writes the window’s name; a load that is not made leaves the entry, the address and the memory as they were (Order 693, M5; the test holds the entry, no page is loaded)', () => {
+    expect(MARK).toBe('globe:again')
+    expect(LOAD_MS).toBe(10_000)
+    for (const state of [null, undefined, 'a word', 7, { kept: 'by the page' }, { kept: 1, [MARK]: 5 }]) {
+      const p = page({ state })
+      // The window's name is another page's to set: the page neither reads nor writes it.
+      const names: string[] = []
+      Object.defineProperty(p.win, 'name', { get: () => (names.push('read'), 'again:set by another page'), set: () => void names.push('written') })
       p.lose()
-      expect(p.win.name).toBe(name)
+      expect(p.entry.state).toEqual(state)
+      expect(p.records).toEqual([])
       p.giveBack()
-      expect(p.loads).toHaveLength(1)
-      expect(p.win.name).toBe(AGAIN + name)
-      // No load was made: the page stays with its words, and no later load is told what is not so.
-      const q = page({ held: true })
-      q.win.name = name
-      q.lose()
-      q.giveBack()
-      expect(q.loads).toEqual([])
-      expect(q.told.cannot).toBe(1)
-      expect(q.win.name).toBe(name)
+      expect(p.loads).toEqual([THERE])
+      const kept = state !== null && typeof state === 'object' ? state : {}
+      expect(p.records).toEqual([{ ...kept, [MARK]: p.clock.now }])
+      expect(p.marked).toEqual([String(p.clock.now)])
+      expect(p.win.location.href).toBe(THERE)
+      expect(names).toEqual([])
+      // The load is given LOAD_MS to begin. The wait that was begun at the loss is counted still, and brings nothing.
+      expect(counted(p)).toEqual([WAIT_MS, LOAD_MS])
+      // No load was made, whatever stood in its way: the page stays with its words, and nothing of the try is left.
+      for (const o of [{ held: true }, { fixed: true }, { full: true }] as Opts[]) {
+        const q = page({ state, ...o })
+        q.lose()
+        q.giveBack()
+        expect([q.loads, q.reloads], JSON.stringify(o)).toEqual([[], []])
+        expect(q.told.cannot, JSON.stringify(o)).toBe(1)
+        expect(q.entry.state, JSON.stringify(o)).toEqual(state)
+        expect(q.win.location.href, JSON.stringify(o)).toBe(HERE)
+        expect(q.memory[MEMORY], JSON.stringify(o)).toBeUndefined()
+        // No time is given to a load that was not made. The wait that was begun at the loss runs out, and brings nothing.
+        expect(counted(q), JSON.stringify(o)).toEqual([WAIT_MS])
+        over(q, WAIT_MS)
+        expect([q.loads, q.reloads, q.told.cannot, counted(q)], JSON.stringify(o)).toEqual([[], [], 1, []])
+        expect(q.entry.state, JSON.stringify(o)).toEqual(state)
+      }
     }
-    // The page's first script reads the mark with the same letters and gives the name back (tests/loader.test.ts).
-    expect(readFileSync('index.html', 'utf8')).toContain(`/^${AGAIN}/.test(window.name)`)
+    // The page's first script reads the record at the place the build writes its reader to (tests/loader.test.ts).
+    const first = readFileSync('index.html', 'utf8')
+    expect(first).toContain('/*again:mark*/')
+    expect(first).not.toMatch(/window\.name/)
+    expect(readFileSync('src/app/lost.ts', 'utf8')).not.toMatch(/\.name\b/)
   })
 
   it('a loss and then a restore: it stands at once, asks for its context back, and loads once at the season of the still when the context is back', () => {
@@ -575,7 +620,8 @@ describe('a page whose WebGL context is taken away while the network is gone', (
       expect(p.loads.length + p.reloads.length, address).toBe(1)
       expect(p.told, address).toEqual({ stood: 1, cannot: 1 })
       expect(p.nets, address).toEqual([])
-      expect(p.waits, address).toHaveLength(1)
+      // No timer was set but the wait and the time the load is given to begin (Order 693, M5).
+      expect(p.waits.map((w) => w.ms), address).toEqual([WAIT_MS, LOAD_MS])
     }
   })
 
@@ -661,7 +707,7 @@ describe('a page whose WebGL context is taken away while the network is gone', (
         expect(p.marked, String(net)).toEqual([String(p.clock.now)])
         expect(p.told, String(net)).toEqual({ stood: 1, cannot: 0 })
         expect(p.nets, String(net)).toEqual([])
-        expect(p.waits.map((w) => w.ms), String(net)).toEqual([WAIT_MS])
+        expect(p.waits.map((w) => w.ms), String(net)).toEqual([WAIT_MS, LOAD_MS])
       }
     }
     expect('onLine' in page({ net: UNSAID }).nav).toBe(false)
@@ -794,13 +840,13 @@ describe('a page that asks for its own address right before its one load', () =>
     p.asks[0].answer(answer)
     await turn()
     expect([p.loads, p.reloads, p.marked, p.told.cannot]).toEqual([[THERE], [], [String(p.clock.now)], 0])
-    // Nothing is counted from here, and nothing asks or loads a second time.
-    expect(counted(p)).toEqual([])
+    // Nothing is counted from here but the time the load is given to begin, and nothing asks or loads a second time.
+    expect(counted(p)).toEqual([LOAD_MS])
     p.giveBack()
     p.show('hidden')
     p.show('visible')
     await turn()
-    expect([p.asks.length, p.loads.length, p.nets.length, counted(p)]).toEqual([1, 1, 0, []])
+    expect([p.asks.length, p.loads.length, p.nets.length, counted(p)]).toEqual([1, 1, 0, [LOAD_MS]])
   })
 
   it('a context that is given back brings the request at once, and the end of the wait while it is in the air asks nothing more', async () => {
@@ -812,7 +858,7 @@ describe('a page that asks for its own address right before its one load', () =>
     expect([p.asks.length, counted(p), p.loads]).toEqual([1, [ANSWER_MS], []])
     p.asks[0].answer({ status: 200 })
     await turn()
-    expect([p.loads, p.marked, p.told.cannot, counted(p)]).toEqual([[THERE], [String(p.clock.now)], 0, []])
+    expect([p.loads, p.marked, p.told.cannot, counted(p)]).toEqual([[THERE], [String(p.clock.now)], 0, [LOAD_MS]])
   })
 
   it('an address that names the season of the still already is asked for as it is and loaded again as it is', async () => {
@@ -868,7 +914,7 @@ describe('a page that asks for its own address right before its one load', () =>
     await turn()
     // One load, the mark before it, the words said once, the step cleared at the answer, one listener all the while.
     expect([p.loads, p.reloads, p.marked, p.told.cannot]).toEqual([[THERE], [], [String(p.clock.now)], 1])
-    expect([counted(p), p.nets.length]).toEqual([[], 1])
+    expect([counted(p), p.nets.length]).toEqual([[LOAD_MS], 1])
     expect(p.asks.map((a) => a.address)).toEqual([HERE, HERE, HERE])
     expect(p.waits.filter((w) => w.ms === STEP_MS).length).toBe(3)
   })
@@ -884,7 +930,7 @@ describe('a page that asks for its own address right before its one load', () =>
     expect([p.asks.length, counted(p)]).toEqual([2, [ANSWER_MS]])
     p.asks[1].answer({ status: 200 })
     await turn()
-    expect([p.loads, p.marked, p.told.cannot, counted(p), p.nets.length]).toEqual([[THERE], [String(p.clock.now)], 1, [], 0])
+    expect([p.loads, p.marked, p.told.cannot, counted(p), p.nets.length]).toEqual([[THERE], [String(p.clock.now)], 1, [LOAD_MS], 0])
   })
 
   it('the tab is shown again: the page asks again at once, and an answer loads once', async () => {
@@ -898,7 +944,7 @@ describe('a page that asks for its own address right before its one load', () =>
     expect([p.asks.length, counted(p)]).toEqual([2, [STEP_MS, ANSWER_MS]])
     p.asks[1].answer({ status: 200 })
     await turn()
-    expect([p.loads, p.marked, p.told.cannot, counted(p)]).toEqual([[THERE], [String(p.clock.now)], 1, []])
+    expect([p.loads, p.marked, p.told.cannot, counted(p)]).toEqual([[THERE], [String(p.clock.now)], 1, [LOAD_MS]])
   })
 
   it('never more than one request is in the air: a step and a tab shown again while one is there ask nothing, and the network coming back gives it up before the next is made', async () => {
@@ -1009,16 +1055,16 @@ describe('a page that asks for its own address right before its one load', () =>
     const p = page()
     p.lose()
     over(p, WAIT_MS)
-    expect([p.loads, p.marked.length, counted(p)]).toEqual([[THERE], 1, []])
+    expect([p.loads, p.marked.length, counted(p)]).toEqual([[THERE], 1, [LOAD_MS]])
     const q = asking({ address: 'file:///globe/index.html?quality=low&season=winter' })
-    expect([q.asks.length, q.loads, q.marked.length, counted(q)]).toEqual([0, ['file:///globe/index.html?quality=low&season=spring'], 1, []])
+    expect([q.asks.length, q.loads, q.marked.length, counted(q)]).toEqual([0, ['file:///globe/index.html?quality=low&season=spring'], 1, [LOAD_MS]])
   })
 
   it('a browser that cannot end a request it made is asked nothing: its page loads as before, so that no two requests are ever in the air', () => {
     vi.stubGlobal('AbortController', undefined)
     try {
       const p = asking()
-      expect([p.asks.length, p.loads, p.marked.length, counted(p)]).toEqual([0, [THERE], 1, []])
+      expect([p.asks.length, p.loads, p.marked.length, counted(p)]).toEqual([0, [THERE], 1, [LOAD_MS]])
     } finally {
       vi.unstubAllGlobals()
     }
@@ -1668,34 +1714,81 @@ describe('the season of the still that a loss lays', () => {
 describe('a page that is told to stay as it stands (Order 688, A1)', () => {
   const main = readFileSync('src/main.ts', 'utf8')
 
-  it('a load that was asked for and never began: the page says its words once, loads and asks nothing more, and takes its mark from the window’s name', () => {
-    for (const name of ['', 'kept by the page that opened this one']) {
+  it('a load that was asked for and has not begun LOAD_MS later: the page says its words once, takes back the time, the record and the address it wrote for that load, and loads and asks nothing more (Order 693, M5; a timer the test holds, no page is loaded)', () => {
+    for (const state of [null, { kept: 'by the page' }]) {
+      for (const loadedAgo of [undefined, SOON_MS + 5]) {
+        const p = page(loadedAgo === undefined ? { state } : { state, loadedAgo })
+        const before = p.memory[MEMORY]
+        p.lose()
+        p.giveBack()
+        expect(p.loads).toEqual([THERE])
+        expect(p.records).toEqual([{ ...(state ?? {}), [MARK]: p.clock.now }])
+        expect(p.memory[MEMORY]).toBe(String(p.clock.now))
+        expect(p.win.location.href).toBe(THERE)
+        expect(p.told).toEqual({ stood: 1, cannot: 0 })
+        // No document begins. The time the load is given runs out.
+        expect(counted(p)).toEqual([WAIT_MS, LOAD_MS])
+        p.clock.now += LOAD_MS
+        over(p, LOAD_MS)
+        expect(p.told).toEqual({ stood: 1, cannot: 1 })
+        // Nothing of the try is left: no later load is told that this page made it, and no later loss is a second one.
+        expect(p.entry.state).toEqual(state)
+        expect(p.win.location.href).toBe(HERE)
+        expect(p.memory[MEMORY]).toBe(before)
+        // Whatever comes after it: the context, the tab, the network, the time, the same word again.
+        p.giveBack()
+        p.lose()
+        p.show('hidden')
+        p.show('visible')
+        p.online()
+        p.back()
+        for (const w of p.waits) w.over()
+        p.watch.stop()
+        expect(p.loads).toHaveLength(1)
+        expect(p.reloads).toEqual([])
+        expect(p.asks).toEqual([])
+        expect(p.told).toEqual({ stood: 1, cannot: 1 })
+        expect(p.entry.state).toEqual(state)
+        expect(p.win.location.href).toBe(HERE)
+        expect(p.memory[MEMORY]).toBe(before)
+      }
+    }
+  })
+
+  it('a page that is told to stay before that time is over takes the same back at once, and the time running out after it changes nothing', () => {
+    const p = page()
+    p.lose()
+    p.giveBack()
+    expect(p.loads).toEqual([THERE])
+    expect([p.entry.state, p.win.location.href, p.memory[MEMORY]]).toEqual([{ [MARK]: p.clock.now }, THERE, String(p.clock.now)])
+    // The hold of the loader runs out first (src/main.ts, `stay`).
+    p.watch.stop()
+    expect(p.told).toEqual({ stood: 1, cannot: 1 })
+    expect([p.entry.state, p.win.location.href, p.memory[MEMORY]]).toEqual([null, HERE, undefined])
+    over(p, LOAD_MS)
+    expect(p.told).toEqual({ stood: 1, cannot: 1 })
+    expect([p.entry.state, p.win.location.href, p.memory[MEMORY]]).toEqual([null, HERE, undefined])
+    expect(p.loads).toHaveLength(1)
+    expect(counted(p)).toEqual([WAIT_MS])
+  })
+
+  it('a memory or an entry that cannot be written back is left as it is: the page says its words all the same', () => {
+    // The memory lets itself be written once and then no more; the entry likewise.
+    for (const what of ['memory', 'entry'] as const) {
       const p = page()
-      p.win.name = name
       p.lose()
       p.giveBack()
-      expect(p.loads).toHaveLength(1)
-      expect(p.win.name).toBe(AGAIN + name)
-      expect(p.told).toEqual({ stood: 1, cannot: 0 })
-      // No document begins. The hold of the loader runs out, and the page is told to stay (src/main.ts, `stay`).
-      p.watch.stop()
-      expect(p.told).toEqual({ stood: 1, cannot: 1 })
-      // No later load of this address, by the visitor's hand, is told that this page made it.
-      expect(p.win.name).toBe(name)
-      // Whatever comes after it: the context, the tab, the network, the time, the same word again.
-      p.giveBack()
-      p.lose()
-      p.show('hidden')
-      p.show('visible')
-      p.online()
-      p.back()
-      for (const w of p.waits) w.over()
-      p.watch.stop()
-      expect(p.loads).toHaveLength(1)
-      expect(p.reloads).toEqual([])
-      expect(p.asks).toEqual([])
-      expect(p.told).toEqual({ stood: 1, cannot: 1 })
-      expect(p.win.name).toBe(name)
+      expect(p.loads).toEqual([THERE])
+      const no = (): never => {
+        throw new Error('cannot be written')
+      }
+      if (what === 'memory') p.win.sessionStorage.removeItem = no
+      else p.win.history.replaceState = no
+      expect(() => over(p, LOAD_MS), what).not.toThrow()
+      expect(p.told, what).toEqual({ stood: 1, cannot: 1 })
+      // What could be taken back was: the one does not hold the other.
+      if (what === 'memory') expect([p.entry.state, p.win.location.href], what).toEqual([null, HERE])
+      else expect(p.memory[MEMORY], what).toBeUndefined()
     }
   })
 
@@ -1793,5 +1886,117 @@ describe('a page that is told to stay as it stands (Order 688, A1)', () => {
     const loader = readFileSync('src/loader/index.ts', 'utf8')
     expect(loader).toContain('export function begin(canvas: HTMLCanvasElement, stay?: () => void): Pre | null {')
     expect([...loader.matchAll(/^import (type )?.* from '(\.\.\/[^']*)'$/gm)].filter((m) => !m[1]).map((m) => m[2])).toEqual([])
+  })
+})
+
+describe('the record of a load the page made by itself, from its writer to its reader (Order 693, M5)', () => {
+  /**
+   * The reader as the build writes it into the page's first script (src/app/mark.ts), run on a loader, an entry and a
+   * clock that the test holds. No page is loaded here: the loads are rows M5 of tools/promises.mjs.
+   */
+  const read = (o: { state: unknown; now: number; out?: boolean; fixed?: boolean }) => {
+    const entry = { state: o.state }
+    const written: unknown[][] = []
+    const history = {
+      get state(): unknown {
+        return entry.state
+      },
+      replaceState: (state: unknown, ...rest: unknown[]): void => {
+        if (o.fixed) throw new Error('no entry')
+        written.push(rest)
+        entry.state = state
+      },
+    }
+    const pre = { parentNode: o.out ? null : {}, dataset: {} as Record<string, string> }
+    const run = new Function('pre', 'history', 'Date', reader()) as (pre: unknown, history: unknown, date: unknown) => void
+    run(pre, history, { now: () => o.now })
+    return { told: 'again' in pre.dataset, entry, written }
+  }
+  /** The record as the page writes it right before its load. */
+  const record = (state?: unknown): { state: unknown; at: number } => {
+    const p = page(state === undefined ? {} : { state })
+    p.lose()
+    p.giveBack()
+    expect(p.records).toHaveLength(1)
+    return { state: p.records[0], at: p.clock.now }
+  }
+
+  it('the document that the load brings is told so, and takes the record out: the next load of the entry, by the visitor’s hand, finds none', () => {
+    const r = record()
+    const first = read({ state: r.state, now: r.at + 3000 })
+    expect(first.told).toBe(true)
+    expect(first.entry.state).toBeNull()
+    // The record goes and the address stays: the entry is written with its state alone.
+    expect(first.written).toEqual([['']])
+    const second = read({ state: first.entry.state, now: r.at + 4000 })
+    expect(second.told).toBe(false)
+    expect(second.written).toEqual([])
+  })
+
+  it('what the entry held beside the record is kept', () => {
+    const r = record({ kept: 'by the page', list: [1, 2] })
+    const first = read({ state: r.state, now: r.at + 1 })
+    expect(first.told).toBe(true)
+    expect(first.entry.state).toEqual({ kept: 'by the page', list: [1, 2] })
+  })
+
+  it('the record runs out LOAD_MS after it was written: a document that reads it later is not told, and takes it out all the same', () => {
+    const r = record()
+    for (const [age, told] of [
+      [0, true],
+      [LOAD_MS - 1, true],
+      [LOAD_MS, false],
+      [60 * 60_000, false],
+      // A time later than the clock: a clock that was set back, or a record another hand wrote.
+      [-1, false],
+    ] as const) {
+      const d = read({ state: r.state, now: r.at + age })
+      expect(d.told, String(age)).toBe(told)
+      expect(d.entry.state, String(age)).toBeNull()
+    }
+  })
+
+  it('a record that holds no time tells nothing, and is taken out', () => {
+    for (const at of ['5', null, true, {}, Number.NaN, undefined]) {
+      const d = read({ state: { [MARK]: at, kept: 1 }, now: 1_700_000_000_000 })
+      expect(d.told, String(at)).toBe(false)
+      expect(d.entry.state, String(at)).toEqual({ kept: 1 })
+    }
+  })
+
+  it('a page with no loader reads nothing and takes nothing out: the capture page, the probe’s page, a page held at its first files', () => {
+    const r = record()
+    const d = read({ state: r.state, now: r.at + 1, out: true })
+    expect(d.told).toBe(false)
+    expect(d.entry.state).toEqual(r.state)
+    expect(d.written).toEqual([])
+    // The page's first script takes the loader out of those pages before the place of the reader.
+    const first = readFileSync('index.html', 'utf8')
+    const out = first.indexOf("if (window.firstStill && asked.get('mode') !== 'probe' && asked.get('detail') !== 'first') pre.hidden = false\n        else pre.parentNode.removeChild(pre)\n")
+    expect(out).toBeGreaterThan(0)
+    expect(first.indexOf('/*again:mark*/')).toBeGreaterThan(out)
+    expect(reader().trimStart().startsWith('if (pre.parentNode) {')).toBe(true)
+  })
+
+  it('an entry that holds no record is left alone, whatever it holds', () => {
+    for (const state of [null, undefined, MARK, 7, [MARK], { kept: 1 }]) {
+      const d = read({ state, now: 1_700_000_000_000 })
+      expect(d.told, String(state)).toBe(false)
+      expect(d.entry.state, String(state)).toEqual(state)
+      expect(d.written, String(state)).toEqual([])
+    }
+  })
+
+  it('an entry that cannot be written: the record cannot be used up, so the document is not told, and nothing is thrown', () => {
+    const r = record()
+    let d = { told: true }
+    expect(() => (d = read({ state: r.state, now: r.at + 1, fixed: true }))).not.toThrow()
+    expect(d.told).toBe(false)
+  })
+
+  it('names no storage and no window name: the time of the load stays where the page keeps it (Order 579, 2 l)', () => {
+    expect(reader()).not.toMatch(/storage|window\.name|indexeddb|cookie/i)
+    expect(reader()).toContain(`'${MARK}' in state`)
+    expect(reader()).toContain(`age < ${LOAD_MS}) pre.dataset.again = ''`)
   })
 })

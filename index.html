@@ -447,7 +447,8 @@
         var asked = new URLSearchParams(location.search)
         if (window.firstStill && asked.get('mode') !== 'probe' && asked.get('detail') !== 'first') pre.hidden = false
         else pre.parentNode.removeChild(pre)
-        if (/^again:/.test(window.name)) pre.dataset.again = window.name = window.name.slice(6)
+        // The one load the page made by itself after a lost drawing is told so (the build: src/app/mark.ts).
+        /*again:mark*/
         // Its face is in the page (vite.config.ts) and is asked for here, before the first paint, and not by that paint.
         try {
           if (pre.parentNode) document.fonts.load("1em 'Jost Pre'")

@@ -1,3 +1,5 @@
+import { LOAD_MS, MARK, MEMORY } from './mark'
+
 /**
  * A browser may take the WebGL context away: a phone short of memory, a tab long in the background, a graphics process
  * that is started again. three answers a context that comes back by making its own state again, while every program,
@@ -6,7 +8,8 @@
  * the season on show lies where the picture was, and the page is loaded again at that season, once: when the browser
  * gives the context back, or after `WAIT_MS` without it. A page that loses its context within `SOON_MS` of such a
  * load is not loaded again: it keeps its still and says that the globe stopped drawing. So does a page that cannot
- * read when it last loaded itself, and one whose load cannot be made. A page whose browser is on no network stays in
+ * read when it last loaded itself, one whose load cannot be made, and one whose load was asked for and has not begun
+ * `LOAD_MS` later: such a page takes back what it wrote for that load. A page whose browser is on no network stays in
  * the same way, with its words at once, and is loaded once, the wait after the browser says that the network is back.
  * And a browser may say that it is on a network where nothing answers: right before its one load, and only there, the
  * page asks for its own address, and makes the load when anything answers. Where nothing does it stays in the same way
@@ -19,14 +22,12 @@
 export const WAIT_MS = 4000
 /** A loss this soon after a load the page made by itself is not answered with another: about twice the time a slow machine takes to make the whole page. */
 export const SOON_MS = 120_000
-/** Where the time of that load is kept: it lives through a load, belongs to this tab alone and goes with it. */
-export const MEMORY = 'globe:loaded-after-loss'
 /**
- * How the page that is loaded next is told, before its first paint, that this page loaded it: the mark stands before the
- * window's name, which lives through a load of the same page. That page's first script reads it, shows the loader's line
- * for such a load and gives the name back as it was (index.html). The note above is not named there (Order 579, 2 l).
+ * Where the time of that load is kept (`MEMORY`), how the document that is loaded next is told that this page loaded it
+ * (`MARK`), and how long a load that was asked for is given to begin (`LOAD_MS`). They stand in src/app/mark.ts, which
+ * the build reads as well, and are handed on from here.
  */
-export const AGAIN = 'again:'
+export { LOAD_MS, MARK, MEMORY }
 /** How long the request that the page makes right before its load is given to be answered. */
 export const ANSWER_MS = 4000
 /** From one such request to the next, while none is answered and the page is shown. */
@@ -47,10 +48,10 @@ export interface LossAnswer {
 }
 
 export interface LossPage {
-  location: Pick<Location, 'href' | 'replace' | 'reload'>
-  /** The window's name. It lives through a load of the same page. */
-  name?: string
-  sessionStorage: Pick<Storage, 'getItem' | 'setItem'>
+  location: Pick<Location, 'href' | 'reload'>
+  /** The tab's entry of the history: its state lives through a load of the entry, and its address is written with it. */
+  history: Pick<History, 'state' | 'replaceState'>
+  sessionStorage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
   document: Pick<Document, 'visibilityState' | 'addEventListener'>
   /** What the browser says of the network. Only a plain `false` is no network: a browser that does not say is taken to be on one. */
   navigator: { readonly onLine?: unknown }
@@ -120,8 +121,8 @@ export class ContextWatch {
   private said = false
   /** The page was told to stay (`stop`): nothing is waited for and nothing is loaded from here on. */
   private ended = false
-  /** The window's name as it was before the mark of a load was set before it (`load`): null where none is set. */
-  private named: { was: string | undefined } | null = null
+  /** The tab's entry and the time in its memory as they were before `load` wrote into them: null where no load is asked for. */
+  private wrote: { state: unknown; href: string; memory: string | null } | null = null
   /** Whether the page listens for the network: one listener at a time. */
   private listens = false
   /** How many requests the page has made, and which of them is in the air: 0 where none is. */
@@ -227,15 +228,8 @@ export class ContextWatch {
     this.turn++
     this.rest()
     this.quit()
-    // A load that was asked for and did not begin: its mark is taken from the window's name, and no later load reads it.
-    if (this.named) {
-      try {
-        this.page.name = this.named.was
-      } catch {
-        // The name is as it is.
-      }
-      this.named = null
-    }
+    // A load that was asked for and did not begin leaves nothing behind (Order 693, M5).
+    this.takeBack()
     if (this.answer && this.season === null) {
       try {
         this.season = this.answer.stand()
@@ -321,8 +315,8 @@ export class ContextWatch {
   /**
    * The one load. The mark is read again right before it: the wait, or a tab that was hidden, may be long, and a load that
    * was made in between is as recent as any. A page that cannot keep the memory of its load could not tell the next loss
-   * from the first, and makes none. An address that names the season of the still already is loaded again as it is: to go
-   * to an address one is at loads nothing where it ends with a fragment. A load that cannot be made leaves the words.
+   * from the first, and makes none. The address that names the season of the still is written into the tab's entry, and
+   * the entry is loaded again as it then stands (`load`). A load that cannot be made leaves the words.
    *
    * A browser that is on no network answers a load with a page of its own, and the globe, its still and its controls
    * are gone: a laptop that wakes before its network is back loses its context just then. Where the browser says so,
@@ -460,22 +454,51 @@ export class ContextWatch {
     )
   }
 
-  /** The mark is written and the load is made. Whatever stands in the way of either leaves the page with its words. */
+  /**
+   * The time of the load is kept, its record is written and the load is made (Order 693, M5): of the entry the page
+   * stands in, at the address that names the season of the still, so that the record goes with that one load and with
+   * nothing else (`MARK`). Whatever stands in the way of any of it leaves the page with its words and with nothing
+   * written. A load that has not begun `LOAD_MS` later is waited for no longer (`stop`).
+   */
   private load(): void {
-    const name = this.page.name
     try {
-      this.page.sessionStorage.setItem(MEMORY, String(this.now()))
-      this.page.name = AGAIN + (name ?? '')
-      this.named = { was: name }
-      const to = new URL(this.page.location.href)
+      const { history, location } = this.page
+      const to = new URL(location.href)
       to.searchParams.set('season', this.season ?? '')
-      if (to.href === this.page.location.href) this.page.location.reload()
-      else this.page.location.replace(to.href)
+      const state: unknown = history.state
+      const at = this.now()
+      this.wrote = { state, href: location.href, memory: this.page.sessionStorage.getItem(MEMORY) }
+      this.page.sessionStorage.setItem(MEMORY, String(at))
+      const kept: object = state !== null && typeof state === 'object' ? state : {}
+      history.replaceState({ ...kept, [MARK]: at }, '', to.href)
+      location.reload()
+      this.page.setTimeout(() => this.stop(), LOAD_MS)
     } catch {
-      // No load was made: the name is as it was.
-      this.page.name = name
-      this.named = null
+      // No load was made.
+      this.takeBack()
       this.stay()
+    }
+  }
+
+  /**
+   * What `load` wrote is taken back (Order 693, M5): the time of the load, so that no later loss is taken for a second
+   * one, and the record with the address, so that no later load is told that this page made it. The memory and the
+   * entry are then as they were before the load was asked for.
+   */
+  private takeBack(): void {
+    const wrote = this.wrote
+    if (!wrote) return
+    this.wrote = null
+    try {
+      if (wrote.memory === null) this.page.sessionStorage.removeItem(MEMORY)
+      else this.page.sessionStorage.setItem(MEMORY, wrote.memory)
+    } catch {
+      // A memory that cannot be written holds no time of this load.
+    }
+    try {
+      this.page.history.replaceState(wrote.state, '', wrote.href)
+    } catch {
+      // The entry is as it is.
     }
   }
 }

@@ -1,7 +1,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AGAIN, ANSWER_MS, ContextWatch, MEMORY, SOON_MS, WAIT_MS, type LossPage } from '../src/app/lost'
+import { ANSWER_MS, ContextWatch, LOAD_MS, MARK, MEMORY, SOON_MS, WAIT_MS, type LossPage } from '../src/app/lost'
+import { reader } from '../src/app/mark'
 import { createSoundEngine } from '../src/audio'
 import { config } from '../src/config'
 import type { AudioIndex } from '../src/core/bridge'
@@ -821,7 +822,7 @@ describe('the words', () => {
     expect(/\n\.pre-col\{([^}]*)\}/.exec(wide)?.[1]).toMatch(/^top:0;/)
   })
 
-  it('says on a load the page made by itself after a loss that it is one: the owner’s line, under the step, from the first paint, and on no other load (Order 680, M3)', () => {
+  it('holds the owner’s line for a load the page made by itself after a loss in the loader’s nodes, right under the step, out of sight by its rule and shown by one rule under data-again, and holds the place in the page’s first script where the build writes the reader of that load’s record (Order 680, M3; Order 693, M5); no page is loaded and nothing is painted here: the loads are rows M5 of tools/promises.mjs', () => {
     expect(WORDS.again).toBe('Picking up again after a short interruption.')
     const p = page()
     const root = build(p.doc as unknown as Document).root as unknown as El
@@ -847,31 +848,36 @@ describe('the words', () => {
     expect(CSS).toContain('\n.pre-num,.pre-step,.pre-again{grid-column:2;text-align:end}\n')
     expect(sheet).toContain('.pre[data-again] .pre-again{display:block}')
     expect(CSS).not.toMatch(/data-pre=[a-z]+\][^{]*\.pre-again/)
-    // The mark is set by the page's first script, before the first paint, from what the page before wrote in front of
-    // the window's name (src/app/lost.ts); the name is given back as it was. The loader's script sets none.
+    // The mark is set by the page's first script, before the first paint, out of the record that the page before wrote
+    // into the state of the tab's entry (src/app/mark.ts; the build writes its reader there). The loader's script sets
+    // none, and the window's name, which another page can set, is neither read nor written (Order 693, M5).
     const source = read('index.html')
-    const line0 = "if (/^again:/.test(window.name)) pre.dataset.again = window.name = window.name.slice(6)"
-    expect(source.split(line0)).toHaveLength(2)
-    expect(source.indexOf(line0)).toBeGreaterThan(source.indexOf("var pre = document.getElementById('pre')"))
-    expect(source.indexOf(line0)).toBeLessThan(source.indexOf('document.fonts.load('))
-    expect(AGAIN).toHaveLength(6)
-    const first = new Function('window', 'pre', line0) as (w: { name?: string }, pre: { dataset: Record<string, string> }) => void
-    for (const [name, after, marked] of [
-      [AGAIN, '', true],
-      [`${AGAIN}kept`, 'kept', true],
-      ['', '', false],
-      ['kept', 'kept', false],
-      [`kept ${AGAIN}`, `kept ${AGAIN}`, false],
+    const place = '/*again:mark*/'
+    expect(source.split(place)).toHaveLength(2)
+    expect(source.indexOf(place)).toBeGreaterThan(source.indexOf("var pre = document.getElementById('pre')"))
+    expect(source.indexOf(place)).toBeGreaterThan(source.indexOf('else pre.parentNode.removeChild(pre)'))
+    expect(source.indexOf(place)).toBeLessThan(source.indexOf('document.fonts.load('))
+    expect(source).not.toMatch(/window\.name/)
+    expect(read('vite.config.ts')).toContain(".replace('/*again:mark*/', () => reader().trim())")
+    expect(reader()).not.toMatch(FORBIDDEN)
+    expect(reader()).not.toMatch(/window\.name/)
+    // The reader on a loader, an entry and a clock of the test's: a record younger than LOAD_MS sets the mark and is
+    // taken out; no record, and a loader that was taken out, set none (the cases: tests/context-lost.test.ts).
+    const first = new Function('pre', 'history', 'Date', reader()) as (pre: unknown, history: unknown, date: unknown) => void
+    for (const [state, there, marked, after] of [
+      [{ [MARK]: 1000 }, true, true, null],
+      [{ [MARK]: 1000, kept: 1 }, true, true, { kept: 1 }],
+      [{ [MARK]: 1000 - 1 }, true, false, null],
+      [null, true, false, null],
+      [{ kept: 1 }, true, false, { kept: 1 }],
+      [{ [MARK]: 1000 }, false, false, { [MARK]: 1000 }],
     ] as const) {
-      const w = { name }
-      const pre = { dataset: {} as Record<string, string> }
-      first(w, pre)
-      expect(w.name, name).toBe(after)
-      expect('again' in pre.dataset, name).toBe(marked)
+      const pre = { parentNode: there ? {} : null, dataset: {} as Record<string, string> }
+      const entry = { state: state as unknown, replaceState: (to: unknown): void => void (entry.state = to) }
+      first(pre, entry, { now: () => 1000 + LOAD_MS - 1 })
+      expect('again' in pre.dataset, JSON.stringify(state)).toBe(marked)
+      expect(entry.state, JSON.stringify(state)).toEqual(after)
     }
-    const none: { name?: string } = {}
-    first(none, { dataset: {} })
-    expect(none.name).toBeUndefined()
     for (const file of LOADER_FILES) expect(read(file), file).not.toMatch(/dataset\.again|data-again'|window\.name/)
     // Nothing else about the loss is said there.
     expect(loaderHtml()).not.toMatch(/lost|loss|stopped|reload|sorry/i)
@@ -3190,9 +3196,12 @@ describe('a visitor’s page that is not given its loader', () => {
     if (loadedAgo !== undefined) memory[MEMORY] = String(clock - loadedAgo)
     const waits: { over: () => void; ms: number }[] = []
     const loads: string[] = []
+    const entry = { href: 'http://globe.test/site/', state: null as unknown }
     const page = {
-      location: { href: 'http://globe.test/site/', replace: (to: string) => void loads.push(to), reload: () => void loads.push('again') },
-      sessionStorage: { getItem: (k: string) => memory[k] ?? null, setItem: (k: string, v: string) => void (memory[k] = v) },
+      // The page writes the address of its load into the tab's entry and loads that entry again (Order 693, M5).
+      location: { get href() { return entry.href }, reload: () => void loads.push(entry.href) },
+      history: { get state() { return entry.state }, replaceState: (state: unknown, _unused: string, to: string) => void ((entry.state = state), (entry.href = to)) },
+      sessionStorage: { getItem: (k: string) => memory[k] ?? null, setItem: (k: string, v: string) => void (memory[k] = v), removeItem: (k: string) => void delete memory[k] },
       document: { visibilityState: 'visible', addEventListener: () => undefined },
       navigator: { onLine: true },
       addEventListener: () => undefined,

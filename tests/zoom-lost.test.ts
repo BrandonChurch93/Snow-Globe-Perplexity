@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { framingOfRig, liveRig, roomUnder, standBack, type Shaking } from '../src/app/framing'
-import { ContextWatch, HOLD_MS, MEMORY, WAIT_MS, type LossPage } from '../src/app/lost'
+import { ContextWatch, HOLD_MS, LOAD_MS, MEMORY, WAIT_MS, type LossPage } from '../src/app/lost'
 import { ZOOM, Zoom } from '../src/app/zoom'
 import { config } from '../src/config'
 import type { Rig } from '../src/film/moves'
@@ -70,8 +70,14 @@ function tab(o: Opts = {}) {
   const doc = { visibilityState: 'visible' as DocumentVisibilityState, addEventListener: (_type: string, fn: () => void): void => void shown.push(fn) }
   const href = 'https://globe.test/?quality=low&season=winter'
   const page: LossPage = {
-    location: { href, replace: (to: string | URL): void => void loads.push(String(to)), reload: (): void => void loads.push(href) },
-    sessionStorage: { getItem: (key: string): string | null => memory[key] ?? null, setItem: (key: string, value: string): void => void (memory[key] = value) },
+    location: { href, reload: (): void => void loads.push(href) },
+    // The tab's entry of the history: the page writes the record of its load into it (src/app/lost.ts, `load`).
+    history: { state: null, replaceState: (): void => {} },
+    sessionStorage: {
+      getItem: (key: string): string | null => memory[key] ?? null,
+      setItem: (key: string, value: string): void => void (memory[key] = value),
+      removeItem: (key: string): void => void delete memory[key],
+    },
     document: doc as unknown as LossPage['document'],
     navigator: { onLine: !o.offline },
     addEventListener: (): void => {},
@@ -159,14 +165,14 @@ describe('the wheel: the load after a lost drawing waits for the still', () => {
     await turn()
     expect(p.loads).toEqual(['https://globe.test/?quality=low&season=winter'])
     expect(p.memory[MEMORY]).toBeDefined()
-    // Nothing that follows loads it a second time, and no other timer was set.
+    // Nothing that follows loads it a second time, and no other timer was set but the time the load is given to begin.
     p.waits[0]!.over()
     p.waits[1]!.over()
     p.giveBack()
     p.show('visible')
     await turn()
     expect(p.loads).toHaveLength(1)
-    expect(p.waits).toHaveLength(2)
+    expect(p.waits.map((w) => w.ms)).toEqual([HOLD_MS, WAIT_MS, LOAD_MS])
     expect(p.told.cannot).toBe(0)
   })
 
@@ -236,7 +242,7 @@ describe('the wheel: the load after a lost drawing waits for the still', () => {
     expect(p.loads).toEqual([])
     p.waits[1]!.over()
     expect(p.loads).toHaveLength(1)
-    expect(p.waits.map((w) => w.ms)).toEqual([HOLD_MS, WAIT_MS])
+    expect(p.waits.map((w) => w.ms)).toEqual([HOLD_MS, WAIT_MS, LOAD_MS])
   })
 
   it('at the farthest stop and with reduced motion nothing is held: no timer more, and the load at once when the context is back', () => {

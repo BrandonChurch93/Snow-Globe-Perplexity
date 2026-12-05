@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { configProblems } from './src/configCheck.ts'
 import { CSS as PRE_CSS, FACE as PRE_FACE, html as preNodes } from './src/loader/look.ts'
 import { GO_MS } from './src/loader/look.ts'
+import { reader } from './src/app/mark.ts'
 import { answer } from './src/ui/answer.ts'
 import { grids } from './tools/lib/grids.mjs'
 import { approvedPresent, engineHash, packageVersions, writeAssetIndex } from './tools/lib/hashes.mjs'
@@ -48,6 +49,8 @@ const page = (): Plugin => ({
       .replaceAll('%NAME%', raw.name)
       .replace('<!--pre:css-->', () => preSheet())
       .replace('<!--pre:nodes-->', () => preNodes())
+      // Whether a document is the one load the page made by itself after a lost drawing (Order 693, M5).
+      .replace('/*again:mark*/', () => reader().trim())
       // The page's answer to a script that does not come (Order 693, M4): in the page's first script, in the page itself.
       .replace('/*lost:script*/', () => answer(GO_MS).trim()),
 })
