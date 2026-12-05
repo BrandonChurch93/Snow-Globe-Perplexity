@@ -851,9 +851,9 @@ async function m8(browser, url) {
   }
 
   /** Where the words stand and how: the box of their letters, the window, the face, and whether the page can be moved. */
-  const wordsBox = (page) =>
-    page.evaluate(() => {
-      const line = document.querySelector('[role="status"]')
+  const wordsBox = (page, q = '[role="status"]') =>
+    page.evaluate((q) => {
+      const line = document.querySelector(q)
       if (!line) return null
       // The letters themselves: the boxes of the pieces of text, line by line, and not the boxes that hold them.
       const rects = []
@@ -867,7 +867,7 @@ async function m8(browser, url) {
       const round = (v) => Math.round(v * 10) / 10
       const style = getComputedStyle(line)
       const faces = []
-      document.fonts.forEach((f) => faces.push(`${f.family.replace(/['"]/g, '')} ${f.status}`))
+      for (const f of [...document.fonts]) faces.push(`${f.family.replace(/['"]/g, '')} ${f.status}`)
       const root = document.documentElement
       return {
         box: [Math.min(...rects.map((r) => r.left)), Math.min(...rects.map((r) => r.top)), Math.max(...rects.map((r) => r.right)), Math.max(...rects.map((r) => r.bottom))].map(round),
@@ -879,7 +879,7 @@ async function m8(browser, url) {
         faces: [...new Set(faces)].sort(),
         statuses: document.querySelectorAll('[role="status"]').length,
       }
-    })
+    }, q)
 
   /** The screen: how bright the words are at their brightest, and the mean and the spread of all that is not the words, of 255. */
   const screenOf = async (png, box) => {
@@ -1020,8 +1020,170 @@ async function m8(browser, url) {
     ['M8.8', `${alone}, the first script whole, and the page's own sheet given without the one word for the four sides (${count(sheet, SIDES)} place(s) in it), window ${at(WIDE)}: the script names the four sides itself, so the words and the still stand as in M8.1`, `${SAID}; ${ON_STILL}; ${STAYS}; nothing in the console; the letters in the box of M8.1`, { size: WIDE, noSides: true }, (v, kept) => whole(v.first, WIDE) && whole(v.last, WIDE) && dimmed(v.first) && dimmed(v.last) && same(v) && quick(v) && beyond(v).length === 0 && (!kept['M8.1'] || JSON.stringify(kept['M8.1'].last.at.box) === JSON.stringify(v.last.at.box))],
   ].filter(([id]) => want(id))
 
+  // A BROWSER WITH ITS SCRIPTS SWITCHED OFF (Ruling 693-R2 point 4 b). No script of the page runs there, so the page
+  // itself carries a line for it, in the one element that such a browser alone shows, with the names of the notice's
+  // sheet. A row reads that line, and then, with scripts on and no WebGL2, the page's notice for a browser that cannot
+  // draw at the same window, and holds the two looks side by side. One thing parts them by rule: the notice lies under
+  // the foot of the globe, which the page's first script tells the sheet (--gb on the root element); no script tells
+  // it here, so the sheet's own value holds. The tool takes that one word off the root element and reads the notice
+  // once more: then the two strips must be one. What the tool reads in a page without scripts is read without a
+  // callback handed to the browser, which runs none there (MEASURED: forEach of the page's faces fails).
+  const OFF = wordsNamed('noscript')
+  const OFF_LINE = 'noscript > p'
+  const NOTICE = '#ui p'
+  const offFace = /<noscript><p [^>]*style="font-family:'Jost','([^']+)'/.exec(html)?.[1] ?? null
+  /** How a line of words is set: its words, its names, its strip, and the size, weight, line, ink and opacity of its words. */
+  const lookOf = (page, q) =>
+    page.evaluate(
+      ([q, names]) => {
+        const line = document.querySelector(q)
+        if (!line) return null
+        const style = getComputedStyle(line.querySelector('.' + names.words) ?? line)
+        const r = line.getBoundingClientRect()
+        const told = line.cloneNode(true)
+        for (const b of told.querySelectorAll('button')) b.remove()
+        return {
+          text: told.textContent.trim(),
+          names: [...line.classList].filter((n) => n !== names.wait).join(' '),
+          strip: [r.left, r.top, r.right, r.bottom].map((v) => Math.round(v * 100) / 100),
+          size: style.fontSize,
+          weight: style.fontWeight,
+          tall: style.lineHeight,
+          ink: style.color,
+          opacity: getComputedStyle(line).opacity,
+        }
+      },
+      [q, SAYS],
+    )
+  const scriptsOff = async (id, size) => {
+    const promise = `a browser with its scripts switched off (the tool's browser, told to run no script), window ${at(size)}: the page's own line for it, alone on the dark page, in the look of the notice`
+    const expected =
+      `the words "${OFF}" once, in the one element of the page that such a browser alone shows, whole inside the window, in the face the page carries (${offFace ?? 'none named'}), at their brightest 120 of 255 or more; ` +
+      `no status and no button in the page, the loader out of sight; ${ON_DARK}; one document, the page's main script (${main}) never asked for, nothing in the console. ` +
+      `BESIDE THE NOTICE for a browser that cannot draw, at the same window with scripts on and no WebGL2: the name "${SAYS.line}" on both and the same size, weight, height of a line, ink and opacity; ` +
+      `the same strip (each side within 0.5 px) and the middle of the letters within 1.5 px, once the tool has taken the foot of the globe off the root element, which the page's first script tells the sheet and no script tells it here; with scripts on the element holds no node`
+    const n2 = (v) => String(Math.round(v * 100) / 100)
+    const mid = (b) => (b ? [(b.box[0] + b.box[2]) / 2, (b.box[1] + b.box[3]) / 2] : [NaN, NaN])
+    const apart = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i])))
+
+    // The visit with scripts off.
+    const quiet = await browser.newContext({ viewport: size, deviceScaleFactor: 1, javaScriptEnabled: false })
+    const page = await quiet.newPage()
+    const log = listen(page, url)
+    await log.ready
+    const asked = []
+    page.on('request', (r) => asked.push(path.posix.basename(new URL(r.url()).pathname) || '/'))
+    await page.goto(url, { waitUntil: 'load' })
+    // The face of the words is in the page and is read out of it when a letter asks for it.
+    await until('the face of the line', async () => (await wordsBox(page, OFF_LINE).catch(() => null))?.faces.includes(`${offFace} loaded`) === true, 5000, 100).catch(() => undefined)
+    await sleep(500)
+    const s = await stands(page)
+    const box = await wordsBox(page, OFF_LINE)
+    const look = await lookOf(page, OFF_LINE)
+    const count = await page.evaluate(() => ({ lines: document.querySelectorAll('noscript > *').length, statuses: document.querySelectorAll('[role="status"]').length, buttons: document.querySelectorAll('button').length }))
+    const png = await page.screenshot({ path: path.join(out, `${id}.png`) })
+    const screen = await screenOf(png, box ?? { box: [0, 0, 0, 0], window: [size.width, size.height] })
+    await quiet.close()
+
+    // The visit with scripts on and no WebGL2: the page's notice for a browser that cannot draw.
+    const loud = await browser.newContext({ viewport: size, deviceScaleFactor: 1 })
+    await loud.addInitScript(() => {
+      const real = HTMLCanvasElement.prototype.getContext
+      HTMLCanvasElement.prototype.getContext = function (kind, ...rest) {
+        return kind === 'webgl2' ? null : real.call(this, kind, ...rest)
+      }
+    })
+    const other = await loud.newPage()
+    await other.goto(url, { waitUntil: 'commit' })
+    await until('the notice', async () => (await stands(other).catch(() => null))?.said.includes(WORDS) === true, 30000, 100).catch(() => undefined)
+    // The notice comes in by its sheet (src/loader/look.ts, SAYS_MS): it is read when it stands.
+    await sleep(2500)
+    const told = await lookOf(other, NOTICE)
+    const toldBox = await wordsBox(other, NOTICE)
+    await other.screenshot({ path: path.join(out, `${id}-notice.png`) })
+    const inert = await other.evaluate(() => document.querySelectorAll('noscript > *').length)
+    const foot = await other.evaluate(() => {
+      const told = document.documentElement.style.getPropertyValue('--gb')
+      document.documentElement.style.removeProperty('--gb')
+      return told
+    })
+    const bare = await lookOf(other, NOTICE)
+    const bareBox = await wordsBox(other, NOTICE)
+    const footAfter = await other.evaluate(() => document.documentElement.style.getPropertyValue('--gb'))
+    await loud.close()
+
+    const alone =
+      OFF !== '' &&
+      look !== null &&
+      look.text === OFF &&
+      count.lines === 1 &&
+      count.statuses === 0 &&
+      count.buttons === 0 &&
+      box !== null &&
+      box.box[0] >= 0 &&
+      box.box[1] >= 0 &&
+      box.box[2] <= size.width &&
+      box.box[3] <= size.height &&
+      box.window[0] === size.width &&
+      box.window[1] === size.height &&
+      box.page[0] <= size.width &&
+      box.page[1] <= size.height &&
+      box.page[2] === 0 &&
+      box.page[3] === 0 &&
+      offFace !== null &&
+      box.faces.includes(`${offFace} loaded`) &&
+      screen.ink >= 120 &&
+      s.pre === 'hidden' &&
+      s.said.length === 0 &&
+      s.controls.length === 0 &&
+      dark({ still: s.still, screen }) &&
+      log.docs === 1 &&
+      main !== null &&
+      !asked.includes(main) &&
+      log.errors.length === 0 &&
+      log.uncaught.length === 0
+    const like =
+      look !== null &&
+      told !== null &&
+      bare !== null &&
+      told.text === WORDS &&
+      inert === 0 &&
+      foot !== '' &&
+      footAfter === '' &&
+      look.names === SAYS.line &&
+      told.names === SAYS.line &&
+      [look.size, look.weight, look.tall, look.ink, look.opacity].join(' | ') === [told.size, told.weight, told.tall, told.ink, told.opacity].join(' | ') &&
+      apart(look.strip, bare.strip) <= 0.5 &&
+      apart(mid(box), mid(bareBox)) <= 1.5
+
+    const set = (l) => `at ${l.size}, weight ${l.weight}, a line ${l.tall} high, ink ${l.ink}, opacity ${l.opacity}`
+    const where = (d) => `${n2(Math.abs(d))} px ${d >= 0 ? 'lower' : 'higher'}`
+    const seenOff = !look
+      ? `no line for such a browser in the page (${count.lines} element(s) in a noscript); no letters on the screen`
+      : !box
+        ? `a line for such a browser in the page with the words "${look.text}", and no letter of it on the screen`
+        : `the words "${look.text}" in ${count.lines} element(s) of the page for such a browser; their letters stand in ${box.box.join(' ')} (left, top, right, bottom) of a window of ${box.window.join('x')}, on ${box.lines} line(s), ${set(look)}, at their brightest ${screen.ink} of 255; the line has the name(s) "${look.names}" and stands in ${look.strip.join(' ')}; the page is ${box.page[0]}x${box.page[1]} and stands at ${box.page[2]} ${box.page[3]}; faces: ${list(box.faces)}`
+    const seenOn =
+      told && bare
+        ? `the words "${told.text}" with the name(s) "${told.names}", ${set(told)}; with scripts on the element for a browser without scripts holds ${inert} node(s). ` +
+          (look && box
+            ? `AS THE PAGE HAS IT (the foot of the globe told as ${foot || 'nothing'}) the notice stands in ${told.strip.join(' ')} and the middle of its letters at ${mid(toldBox).map(n2).join(' ')}: the line begins ${where(look.strip[1] - told.strip[1])} and the middle of its letters stands ${where(mid(box)[1] - mid(toldBox)[1])}. ` +
+              `WITH THE FOOT TAKEN OFF THE ROOT ELEMENT (then told as ${footAfter || 'nothing'}) the notice stands in ${bare.strip.join(' ')} and the middle of its letters at ${mid(bareBox).map(n2).join(' ')}: the sides of the two strips are at most ${n2(apart(look.strip, bare.strip))} px apart and the middles of the letters ${n2(apart(mid(box), mid(bareBox)))} px`
+            : `the notice stands in ${told.strip.join(' ')}; there is no line to hold beside it`)
+        : 'no notice came in the visit with scripts on'
+    const seen =
+      `${seenOff}; ${count.statuses} status(es) and ${count.buttons} button(s) in the page; loader ${s.pre}; still: ${s.still.pictures} picture(s); the screen ${look ? 'beside the words' : 'whole'}: mean ${deg(screen.mean, 1)}, spread ${deg(screen.spread, 1)} of 255; ` +
+      `${log.docs} document(s); asked of the server: ${list(asked)}; console errors: ${list(log.errors)}; thrown and not caught: ${list(log.uncaught)}. BESIDE THE NOTICE: ${seenOn}`
+    row('M8', id, promise, expected, seen, alone && like, { off: { stands: s, at: box, look, count, screen, asked, log }, notice: { told, toldBox, bare, bareBox, inert, foot, footAfter } })
+  }
+  const withoutScripts = async () => {
+    if (want('M8.9')) await scriptsOff('M8.9', WIDE)
+    if (want('M8.10')) await scriptsOff('M8.10', TALL)
+  }
+
   if (!made) {
     for (const [id, promise, expected] of table) row('M8', id, promise, expected, WHY, null)
+    await withoutScripts()
     return
   }
   // The visits are opened one after the other and read; their waits then run side by side, and each is read once more.
@@ -1034,6 +1196,7 @@ async function m8(browser, url) {
     if (options.noSides && count(sheet, SIDES) < 1) row('M8', id, promise, expected, `the page's own sheet names the four sides in that one word at no place: the tool cannot make this case; ${seen(v)}`, null, v)
     else row('M8', id, promise, expected, seen(v), ok(v, kept), v)
   }
+  await withoutScripts()
 }
 
 /**

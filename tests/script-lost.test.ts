@@ -198,7 +198,7 @@ describe('a script that does not come: the answer of the page’s first script, 
     expect(first.indexOf('pre.hidden = false')).toBeLessThan(first.indexOf(PLACE))
     const config = fs.readFileSync(path.join(root, 'vite.config.ts'), 'utf8')
     expect(config).toContain("import { answer } from './src/ui/answer.ts'")
-    expect(config).toContain("\nimport { GO_MS } from './src/loader/look.ts'\n")
+    expect(config).toContain("\nimport { GO_MS, SAYS } from './src/loader/look.ts'\n")
     expect(config).toContain(".replace('/*lost:script*/', () => answer(GO_MS, said(readFileSync(new URL('./src/copy.ts', import.meta.url), 'utf8'), 'cannot')).trim())")
     // The words the build hands in are the page's: `said` takes them out of the text of src/copy.ts.
     expect(said(fs.readFileSync(path.join(root, 'src/copy.ts'), 'utf8'), 'cannot')).toBe(copy.cannot)

@@ -25,6 +25,9 @@
  * and a plain colour before the one that is seen through. It gives the boxes of `#ui` and of the still their four
  * sides by name as well: the page's sheet names them in one word that such a browser may not know.
  *
+ * The page's line for a browser with its scripts switched off is written here as well (`offLine`): the words of
+ * src/copy.ts for it, taken by the build as the others are, in an element of the page itself.
+ *
  * This file takes nothing from any other: the build's own file reads it as it stands.
  */
 
@@ -102,3 +105,22 @@ export function old(words: string, face: string): string {
 
 /** The script as the page carries it: one element, passed over by a browser that knows module scripts. */
 export const oldLine = (words: string, face: string): string => `<script nomodule>\n${old(words, face).trimEnd()}\n    </script>`
+
+/**
+ * The page's line for a browser with its scripts switched off (Order 693, M8). No script of the page runs there, so
+ * the build writes the words into the page itself, in the one element that such a browser alone shows. Their look is
+ * the notice's one sheet, which stands in the head of every built page (src/loader/look.ts, `SAYS_CSS`): `names` are
+ * that sheet's names for the line and for its words, handed in by the one who asks. One thing the sheet cannot give
+ * here: it sets the words in the page's face, which a script asks for. So the line itself names the faces of the
+ * sheet once more, with the loader's face, which is in the page (`face`), behind the page's own. No status and no
+ * button: nothing changes in such a page, and a reload brings nothing before scripts are switched on.
+ */
+export const offLine = (words: string, face: string, names: { line: string; words: string }): string => {
+  for (const name of [face, names.line, names.words])
+    if (!/^[\w -]+$/.test(name)) throw new Error(`a name of the page's line for a browser without scripts holds more than letters, digits, spaces, _ and -: ${name}`)
+  const held = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  const parts = sentences(words)
+    .map((part) => `<span>${held(part)}</span>`)
+    .join(' ')
+  return `<noscript><p class="${names.line}" style="font-family:'Jost','${face}',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif"><span class="${names.words}">${parts}</span></p></noscript>`
+}

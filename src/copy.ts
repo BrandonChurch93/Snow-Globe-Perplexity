@@ -17,6 +17,7 @@ export const copy = {
   cannot: 'This browser cannot draw the globe. Please open it in a current Chrome, Safari, Firefox or Edge.',
   lost: 'The globe stopped drawing. Reload the page to try again.',
   reload: 'Reload',
+  noscript: 'The globe is drawn with JavaScript. Please turn JavaScript on and reload the page.',
   menu: {
     name: 'Owner menu',
     quality: 'Quality',

@@ -4,10 +4,10 @@ import { parseSync } from 'rolldown/experimental'
 import { describe, expect, it } from 'vitest'
 import { reader } from '../src/app/mark'
 import { copy } from '../src/copy'
-import { FACE, GO_MS, ID } from '../src/loader/look'
+import { FACE, GO_MS, ID, SAYS, SAYS_CSS } from '../src/loader/look'
 import { answer } from '../src/ui/answer'
 import { engineHash } from '../tools/lib/hashes.mjs'
-import { looks, old, oldLine, said, sentences as cut } from '../src/ui/old'
+import { looks, offLine, old, oldLine, said, sentences as cut } from '../src/ui/old'
 
 /**
  * A browser that knows no module scripts (Order 693, M8). The build writes one script for it behind the page's first
@@ -215,7 +215,7 @@ describe('the script for a browser without module scripts: its text, read by the
     expect(html).toContain(`\n    </script>\n    <i id="first-laid" hidden></i>\n    ${PLACE}\n    <script type="module" src="/src/main.ts"></script>\n`)
     expect(html.indexOf('</script>')).toBeLessThan(html.indexOf(PLACE))
     expect(html).not.toMatch(/nomodule/)
-    expect(config).toContain("\nimport { oldLine, said } from './src/ui/old.ts'\n")
+    expect(config).toContain("\nimport { offLine, oldLine, said } from './src/ui/old.ts'\n")
     // The words the build takes for this script, by their name in src/copy.ts; then the line whole.
     expect(/oldLine\(said\([^\n]*, '(\w+)'\), PRE_FACE\)\)/.exec(config)?.[1], 'the words the build takes for this script, by their name in src/copy.ts').toBe('cannot')
     expect(config).toContain(`.replace('${PLACE}', () => oldLine(said(readFileSync(new URL('./src/copy.ts', import.meta.url), 'utf8'), 'cannot'), PRE_FACE))`)
@@ -592,5 +592,85 @@ describe('the script for a browser without module scripts, run in a page made by
       expect(p.pre.attrs['data-pre']).toBe('out')
       expect(p.timers).toHaveLength(1)
     }
+  })
+})
+
+describe('the page’s line for a browser with its scripts switched off (Order 693, M8)', () => {
+  const MARK = '<!--no:script-->'
+  const line = offLine(copy.noscript, FACE, SAYS)
+
+  it('has its words in src/copy.ts beside the others, and the build takes them out of that file’s text', () => {
+    expect(copy.noscript).toBe('The globe is drawn with JavaScript. Please turn JavaScript on and reload the page.')
+    expect(said(copySource, 'noscript')).toBe(copy.noscript)
+  })
+
+  it('is written by the build on a line of its own between the loader’s nodes and the page’s first script (read from index.html and vite.config.ts)', () => {
+    expect(html.split(MARK)).toHaveLength(2)
+    expect(html).toContain('\n    <!--pre:nodes-->\n    <!--no:script-->\n    <script>\n')
+    expect(html).not.toMatch(/<noscript/i)
+    expect(config).toContain("\nimport { offLine, oldLine, said } from './src/ui/old.ts'\n")
+    expect(config).toContain("\nimport { GO_MS, SAYS } from './src/loader/look.ts'\n")
+    // The words the build takes for this line, by their name in src/copy.ts; then the line whole.
+    expect(/offLine\(said\([^\n]*, '(\w+)'\), PRE_FACE, SAYS\)\)/.exec(config)?.[1], 'the words the build takes for this line, by their name in src/copy.ts').toBe('noscript')
+    expect(config).toContain(`.replace('${MARK}', () => offLine(said(readFileSync(new URL('./src/copy.ts', import.meta.url), 'utf8'), 'noscript'), PRE_FACE, SAYS))`)
+  })
+
+  it('is one element that such a browser alone shows: the words in their sentences, in the names of the notice’s sheet, with no status, no button and no script', () => {
+    const parts = cut(copy.noscript)
+    expect(parts).toHaveLength(2)
+    expect(parts.join(' ')).toBe(copy.noscript)
+    expect(line).toBe(
+      `<noscript><p class="${SAYS.line}" style="font-family:'Jost','${FACE}',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif"><span class="${SAYS.words}"><span>${parts[0]}</span> <span>${parts[1]}</span></span></p></noscript>`,
+    )
+    expect(line).not.toMatch(/<script|role=|<button|<img|\n/)
+    expect(line.split('<noscript>')).toHaveLength(2)
+    expect(line.split('</noscript>')).toHaveLength(2)
+    expect(line.split(' class="')).toHaveLength(3)
+    expect(line.split(' style="')).toHaveLength(2)
+  })
+
+  it('has the nodes that the page’s answer writes for its words (src/ui/answer.ts): the line, the node of its words, each sentence a part of its own and one space between them; less the status, the name of a globe that stopped and the button', () => {
+    const p = page({ answer: true })
+    p.refused()
+    const written = p.ui.kids[0] as Part & { className?: string }
+    const words = written.kids[0] as Part & { className?: string }
+    const tag = (k: Kid): string => (typeof k === 'string' ? k : k.tagName)
+    // What the answer writes where the page's script did not come.
+    const names = [written.tagName, String(written.className).split(' ')[0], words.tagName, String(words.className)]
+    expect(names).toEqual(['p', SAYS.line, 'span', SAYS.words])
+    expect(words.kids.map(tag)).toEqual(['span', ' ', 'span'])
+    // The line for a browser without scripts, read as nodes.
+    const read = /^<noscript><(\w+) class="([^"]+)" style="[^"]+"><(\w+) class="([^"]+)">(.*)<\/\3><\/\1><\/noscript>$/.exec(line)
+    expect(read?.slice(1, 5)).toEqual(names)
+    expect((read?.[5] ?? '').replace(/<(\w+)>[^<]*<\/\1>/g, '$1')).toBe(words.kids.map(tag).join(''))
+  })
+
+  it('names the faces of the notice’s sheet once more, with the loader’s face, which is in the page, behind the page’s own, which a script asks for', () => {
+    const faces = new RegExp(`\\.${SAYS.line}\\{[^}]*;font:[^;]*/[\\d.]+ ([^;]+);`).exec(SAYS_CSS)?.[1] ?? 'no faces in the sheet'
+    expect(faces.startsWith("'Jost',"), faces).toBe(true)
+    expect(/ style="font-family:([^"]+)"/.exec(line)?.[1]).toBe(faces.replace("'Jost',", `'Jost','${FACE}',`))
+  })
+
+  it('writes a sign of a tag or of a name in the words as text, and refuses a name that is no plain word', () => {
+    const odd = offLine('a < b & c > d. <script>x</script>', FACE, SAYS)
+    expect(odd).toContain('<span>a &lt; b &amp; c &gt; d.</span> <span>&lt;script&gt;x&lt;/script&gt;</span>')
+    expect(odd).not.toMatch(/<script/)
+    expect(() => offLine(copy.noscript, "Jost'Pre", SAYS)).toThrow(/holds more than letters/)
+    expect(() => offLine(copy.noscript, FACE, { line: 'says"', words: SAYS.words })).toThrow(/holds more than letters/)
+    expect(() => offLine(copy.noscript, FACE, { line: SAYS.line, words: 'a>b' })).toThrow(/holds more than letters/)
+  })
+
+  it.skipIf(built === null)('stands in the built page once, whole, between the loader’s nodes and the first script, and no mark is left (read from dist/index.html)', () => {
+    const page = built ?? ''
+    expect(page).not.toContain(MARK)
+    expect(page.split(line)).toHaveLength(2)
+    expect(page.split('<noscript')).toHaveLength(2)
+    expect(page).toContain(`\n    ${line}\n    <script>\n`)
+    const nodes = page.indexOf(` id="${ID.root}"`)
+    expect(nodes).toBeGreaterThan(0)
+    expect(nodes).toBeLessThan(page.indexOf(line))
+    // The one sheet that gives the line its look is in the head of that page.
+    expect(page.indexOf(`<style id="${SAYS.sheet}">`)).toBeGreaterThan(0)
+    expect(page.indexOf(`<style id="${SAYS.sheet}">`)).toBeLessThan(page.indexOf('</head>'))
   })
 })

@@ -4,10 +4,10 @@ import raw from './config/showcase.json' with { type: 'json' }
 import { existsSync, readFileSync } from 'node:fs'
 import { configProblems } from './src/configCheck.ts'
 import { CSS as PRE_CSS, FACE as PRE_FACE, html as preNodes } from './src/loader/look.ts'
-import { GO_MS } from './src/loader/look.ts'
+import { GO_MS, SAYS } from './src/loader/look.ts'
 import { reader } from './src/app/mark.ts'
 import { answer } from './src/ui/answer.ts'
-import { oldLine, said } from './src/ui/old.ts'
+import { offLine, oldLine, said } from './src/ui/old.ts'
 import { grids } from './tools/lib/grids.mjs'
 import { approvedPresent, engineHash, packageVersions, writeAssetIndex } from './tools/lib/hashes.mjs'
 import { SAYS_CSS } from './src/loader/look.ts'
@@ -51,6 +51,9 @@ const page = (): Plugin => ({
       .replaceAll('%NAME%', raw.name)
       .replace('<!--pre:css-->', () => preSheet())
       .replace('<!--pre:nodes-->', () => preNodes())
+      // The page's line for a browser with its scripts switched off (Order 693, M8): in the page itself, behind the
+      // loader's nodes, in the names of the notice's one sheet and with the words as src/copy.ts has them.
+      .replace('<!--no:script-->', () => offLine(said(readFileSync(new URL('./src/copy.ts', import.meta.url), 'utf8'), 'noscript'), PRE_FACE, SAYS))
       // Whether a document is the one load the page made by itself after a lost drawing (Order 693, M5).
       .replace('/*again:mark*/', () => reader().trim())
       // The page's answer to a script that does not come (Order 693, M4): in the page's first script, in the page itself,
