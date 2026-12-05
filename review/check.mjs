@@ -8,6 +8,7 @@
 // 2. No address in the page leads outside the folder, apart from the one link on page A. The head names an empty
 //    icon, so that the browser asks the root of the host for none. The films are named by the player alone. The head
 //    holds the page's policy, once and before anything is fetched, and the one style element whose sum it names.
+//    page.css, page.js, the typeface and its license are this repository's own files, each held by its SHA-256.
 // 3. On page B the refused words stand in no file's bytes. Page A is not held to this: what is found is printed.
 // 4. No picture and no film carries a record of the tool that made it. Three stamps of the libraries that wrote the
 //    two Full HD films are let pass in those two files alone, and each is printed with its file and its place.
@@ -22,6 +23,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
+const root = path.resolve(here, '..')
 const MIB_100 = 100 * 1024 * 1024
 const FOLDER_A = 500 * 1000 * 1000
 
@@ -31,6 +33,16 @@ const FULL_HD_B = 'e9a89538ee71e6299613fff63997278aa01f39db50aebca7fe2a421de3b42
 /** The kinds of file a built page holds. Anything else fails check 4. */
 const KINDS = [/^index\.html$/, /^page\.css$/, /^page\.js$/, /^MANIFEST\.sha256$/, /^fonts\/[\w.-]+\.woff2$/, /^fonts\/OFL\.txt$/, /^img\/[\w.-]+\.webp$/, /^film\/[\w.-]+\.mp4$/]
 const TEXT = /\.(html|css|js|txt|sha256)$/
+
+/** The files a build copies as they are, each with the file of this repository it is copied from. Check 2 holds each
+    to that file by its SHA-256. The styles and the script of a built page are then the ones this commit holds, so what
+    they do is read once, in review/src, and not anew in every built folder. */
+const COPIED = [
+  ['page.css', 'review/src/page.css'],
+  ['page.js', 'review/src/page.js'],
+  ['fonts/jost-latin-wght-normal.woff2', 'public/fonts/jost-latin-wght-normal.woff2'],
+  ['fonts/OFL.txt', 'public/fonts/OFL.txt'],
+]
 
 /** The icon line of the head and its address, which holds its own data and is empty. Check 2 holds a page to exactly this line. */
 const ICON = 'data:,'
@@ -570,6 +582,19 @@ const listOf = (object) => Object.entries(object).map(([key, n]) => `${key}: ${n
 
 // 2
 {
+  // The files the build copies as they are: each is the file of this repository, byte for byte.
+  let copied = 0
+  for (const [file, from] of COPIED) {
+    const source = path.join(root, from)
+    if (!facts.has(file)) miss(2, `${file} is not in the folder.`)
+    else if (!fs.existsSync(source)) miss(2, `${from} is not in this repository, so ${file} is held to nothing.`)
+    else {
+      const sum = createHash('sha256').update(fs.readFileSync(source)).digest('hex')
+      if (sum === facts.get(file).sha256) copied++
+      else miss(2, `${file} is not ${from} of this repository. It has SHA-256 ${facts.get(file).sha256}, and that file has ${sum}.`)
+    }
+  }
+  say(2, `${copied} of the ${COPIED.length} files a build copies as they are have the SHA-256 of their source in this repository: page.css and page.js of review/src, the typeface and its license of public/fonts.`)
   const read = (file) => (facts.has(file) ? fs.readFileSync(path.join(args.dir, file), 'utf8') : '')
   const html = read('index.html')
   const js = read('page.js')
