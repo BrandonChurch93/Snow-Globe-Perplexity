@@ -129,9 +129,10 @@ h1 {
   color: rgb(var(--lit));
 }
 
+/* Wide enough to stay one line at a desk in the reader's own typeface too, so the film does not move when Jost arrives. */
 .lede {
   margin: 12px 0 0;
-  max-width: 640px;
+  max-width: 46em;
   font-size: 18px;
   color: rgb(var(--ink) / 0.68);
 }
@@ -610,6 +611,7 @@ figcaption {
   padding: 18px;
   border: 1px solid rgb(var(--line) / 0.11);
   border-radius: 12px;
+  background: rgb(var(--glass));
 }
 
 .rules p {
@@ -620,12 +622,23 @@ figcaption {
 /* The foot. */
 
 .foot {
+  position: relative;
   margin-top: var(--part);
   padding-top: 24px;
   padding-bottom: max(56px, env(safe-area-inset-bottom, 0px));
-  border-top: 1px solid rgb(var(--line) / 0.11);
   font-size: 14px;
   color: rgb(var(--ink) / 0.62);
+}
+
+/* The line above the foot is as wide as the column, not as the column and its sides. */
+.foot::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: max(var(--side), env(safe-area-inset-left, 0px));
+  right: max(var(--side), env(safe-area-inset-right, 0px));
+  height: 1px;
+  background: rgb(var(--line) / 0.11);
 }
 
 .foot p {
