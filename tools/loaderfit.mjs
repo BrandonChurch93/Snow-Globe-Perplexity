@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // The pre-loader's fit, measured in a real browser on the built page (Order 694).
 //
-//   node tools/loaderfit.mjs [--part=sweep,fresh,stills,notice,first,load,tab] [--sizes=1280x720,390x844] [--dist=dist]
-//                            [--before=<dist of another head>] [--out=out/loaderfit]
+//   node tools/loaderfit.mjs [--part=sweep,fresh,stills,notice,first,load,tab,scripts] [--sizes=1280x720,390x844]
+//                            [--dist=dist] [--before=<dist of another head>] [--out=out/loaderfit]
 //
 // What it holds, for every window it is led through:
 //   meet     text boxes of the loader that meet the arc round the glass (and so the glass in it) or the base   (0)
@@ -42,6 +42,9 @@
 //            see `loadPart`.
 //   tab      the tab: the title read from the document, the icon read from its link and drawn by the browser at 16
 //            and at 32px on light and on dark strips (tab.png). Asked for by name; see `tabPart`.
+//   scripts  no script that the built page sends opens an expression that looks behind itself: every script of the
+//            built folder and the page's own text are read as they stand, and every script the page names must be one
+//            of them. No page is opened for it. Asked for by name; see `scriptsPart`.
 //
 // THE LAST LINE says `all rows hold` only where no row of any part that ran counted against it: no meet, no near, no
 // clip and no other fault (`failedOf`, `wordOf`). Else it says `FAILED: n rows`, and the tool ends with 1.
@@ -1454,6 +1457,80 @@ async function tabPart(browser, url, out, report) {
   return faults.length ? 1 : 0
 }
 
+/** The four characters that open an expression that looks behind itself: the positive one and its negative twin. */
+export const BEHIND = ['(?<=', '(?<!']
+
+/** Every place where a text opens an expression that looks behind itself: its line and its column, counted from 1, which of the two it opens, and the text round it. */
+export function lookbehinds(text) {
+  const found = []
+  text.split('\n').forEach((line, i) => {
+    for (const open of BEHIND) {
+      for (let at = line.indexOf(open); at >= 0; at = line.indexOf(open, at + 1)) found.push({ line: i + 1, column: at + 1, open, near: line.slice(Math.max(0, at - 40), at + 60) })
+    }
+  })
+  return found.sort((a, b) => a.line - b.line || a.column - b.column)
+}
+
+/** A file of a built folder that goes to the browser as script, by its name: a script, or a page, whose own scripts and handlers stand in its text. */
+export const sentAsScript = (file) => /\.(?:[cm]?js|html?)$/i.test(file)
+const isPage = (file) => /\.html?$/i.test(file)
+
+/** The scripts a page names: what its script elements ask for, and what it has the browser fetch ahead as a module. */
+export function namedScripts(html) {
+  const asked = [...html.matchAll(/<script\b[^>]*?\bsrc\s*=\s*["']?([^"'\s>]+)/gi)].map((m) => m[1])
+  const ahead = [...html.matchAll(/<link\b[^>]*>/gi)].filter((m) => /\brel\s*=\s*["']?modulepreload\b/i.test(m[0])).map((m) => /\bhref\s*=\s*["']?([^"'\s>]+)/i.exec(m[0])?.[1] ?? '')
+  return [...asked, ...ahead]
+}
+
+/**
+ * THE SCRIPTS OF THE BUILT PAGE, read for expressions that look behind themselves (Order 694, N5). `files` are the files
+ * of a built folder that go to the browser as script (`sentAsScript`), each with its path from the folder and its text.
+ * One row a file: its bytes and every place where it opens such an expression. The faults: each such place, by file,
+ * line and column; a script that a page names and that is not among the files read (it comes from elsewhere or is
+ * missing, and the row cannot speak for it); and a folder without a page or without a script, which is no built page.
+ */
+export function scriptsOf(files) {
+  const slash = (file) => file.split(path.sep).join('/')
+  const rows = files.map(({ file, text }) => ({ file: slash(file), bytes: Buffer.byteLength(text), behind: lookbehinds(text) }))
+  const faults = rows.flatMap((row) => row.behind.map((b) => `${row.file} line ${b.line} column ${b.column} opens ${b.open} in: ${b.near}`))
+  const read = new Set(rows.map((row) => row.file))
+  const named = []
+  const unread = []
+  for (const { file, text } of files) {
+    if (!isPage(file)) continue
+    for (const name of namedScripts(text)) {
+      named.push(name)
+      // A name with a scheme or a host of its own is no file of this folder.
+      const elsewhere = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(name)
+      const at = elsewhere ? '' : path.posix.normalize(path.posix.join(path.posix.dirname(slash(file)), name.replace(/[?#].*$/, '')))
+      if (!read.has(at)) unread.push(`${slash(file)} names a script that was not read: ${name}`)
+    }
+  }
+  faults.push(...unread)
+  if (!rows.some((row) => isPage(row.file))) faults.push('the folder has no page')
+  if (!rows.some((row) => !isPage(row.file))) faults.push('the folder has no script')
+  return { rows, named, unread, faults }
+}
+
+/** Every file under a folder, each with its path from that folder. */
+const filesUnder = (dir, from = '') => fs.readdirSync(path.join(dir, from), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? filesUnder(dir, path.join(from, e.name)) : [path.join(from, e.name)]))
+
+/**
+ * THE SCRIPTS (Order 694, N5). No script that the built page sends opens an expression that looks behind itself. An
+ * engine that does not know such an expression refuses the whole script that carries one as it reads it, so a visitor
+ * with such a browser would get neither the globe nor the line that says why. The built folder is read as it stands
+ * (`scriptsOf`): no page is opened, since a script counts whether or not one visit asks for it.
+ */
+function scriptsPart(dist, report) {
+  const files = filesUnder(dist).filter(sentAsScript).sort().map((file) => ({ file, text: fs.readFileSync(path.join(dist, file), 'utf8') }))
+  const { rows, named, unread, faults } = scriptsOf(files)
+  report.scripts = { files: rows, named, faults }
+  const sum = (of) => rows.reduce((n, row) => n + of(row), 0)
+  console.log(`${faults.length ? 'FAIL ' : 'ok   '}SCRIPTS ${rows.length} files of the built folder go to the browser as script, ${rows.filter((row) => isPage(row.file)).length} of them a page, ${sum((row) => row.bytes)} bytes; places that open an expression that looks behind itself: ${sum((row) => row.behind.length)}; scripts the page names: ${named.length}, of them not read: ${unread.length}`)
+  for (const fault of faults) console.log(`     ${fault}`)
+  return faults.length ? 1 : 0
+}
+
 async function main() {
   knownSwitches()
   const parts = opt('part', 'sweep,fresh,stills').split(',')
@@ -1461,13 +1538,16 @@ async function main() {
   const out = path.resolve(opt('out', rel('out', 'loaderfit')))
   fs.mkdirSync(out, { recursive: true })
   const only = opt('sizes', '')
-  const server = await serve({ dist })
+  // The part scripts reads the built folder as it stands: asked for alone, no page is served and no browser is started.
+  const reading = parts.every((p) => p === 'scripts')
+  const server = reading ? null : await serve({ dist })
   // The page of another head, for the part load: its leaving is what this page's leaving is held against.
-  const before = opt('before', '') ? await serve({ dist: path.resolve(opt('before', '')) }) : null
-  const browser = await launch({})
+  const before = !reading && opt('before', '') ? await serve({ dist: path.resolve(opt('before', '')) }) : null
+  const browser = reading ? null : await launch({})
   const report = { dist, at: new Date().toISOString(), margin: 'max(8px, 0.03 of the glass\'s radius)' }
   let failed = 0
   try {
+    if (parts.includes('scripts')) failed += scriptsPart(dist, report)
     const windows = only ? sizesOf(only) : sweepWindows()
     const named = only ? sizesOf(only) : NAMED
     let widest = null
@@ -1586,8 +1666,8 @@ async function main() {
     if (parts.includes('load')) failed += await loadPart(browser, server.url, before?.url ?? null, only, report)
     if (parts.includes('tab')) failed += await tabPart(browser, server.url, out, report)
   } finally {
-    await browser.close()
-    await server.close?.()
+    await browser?.close()
+    await server?.close?.()
     await before?.close?.()
   }
   fs.writeFileSync(path.join(out, 'loaderfit.json'), JSON.stringify(report, null, 1))
