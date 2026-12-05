@@ -6,7 +6,8 @@
 //
 // 1. Every file of the folder is listed in MANIFEST.sha256 with its SHA-256, and nothing listed is missing.
 // 2. No address in the page leads outside the folder, apart from the one link on page A. The head names an empty
-//    icon, so that the browser asks the root of the host for none. The films are named by the player alone.
+//    icon, so that the browser asks the root of the host for none. The films are named by the player alone. The head
+//    holds the page's policy, once and before anything is fetched, and the one style element whose sum it names.
 // 3. On page B the refused words stand in no file's bytes. Page A is not held to this: what is found is printed.
 // 4. No picture and no film carries a record of the tool that made it. Three stamps of the libraries that wrote the
 //    two Full HD films are let pass in those two files alone, and each is printed with its file and its place.
@@ -34,6 +35,15 @@ const TEXT = /\.(html|css|js|txt|sha256)$/
 /** The icon line of the head and its address, which holds its own data and is empty. Check 2 holds a page to exactly this line. */
 const ICON = 'data:,'
 const ICON_LINE = '<link rel="icon" href="data:,">'
+
+/** The policy line of the head. Check 2 holds a page to exactly this line, right after the line of the character set and so
+    before anything is fetched. Only the sum in it belongs to the page: the SHA-256 of the text of the one style element. */
+const POLICY_LINE = (sum) => `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'sha256-${sum}'; img-src 'self' data:; font-src 'self'; media-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'">`
+const CHARSET_LINE = '<meta charset="utf-8">'
+const STYLES_LINE = '<link rel="stylesheet" href="page.css">'
+
+/** The one rule of the one style element: the small copy of the cover as the ground of the poster's box. */
+const SMALL_COPY = /^\.player \.poster\{background-image:url\((data:image\/webp;base64,[A-Za-z0-9+/]+={0,2})\)\}$/
 
 /** Names that tools leave in pictures and films. The short ones are held to their own case, so that a chance run of bytes does not read as one. */
 const TOOLS_AS_WRITTEN = ['Lavf', 'Lavc', 'libav', 'x264', 'x265', 'GPAC', 'GIMP', 'Skia', 'Exif', 'c2pa', 'jumb', 'vips', 'sharp', 'XMP_', 'iTXt', 'tEXt']
@@ -569,11 +579,18 @@ const listOf = (object) => Object.entries(object).map(([key, n]) => `${key}: ${n
   let icons = 0
   const outside = []
   const distinct = new Set()
+  // The one style element and its one rule. Its text is what the policy's sum is taken of.
+  const styleElements = [...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi)]
+  const styleOpened = html.split(/<style\b/i).length - 1
+  const styleText = styleElements.length === 1 && styleOpened === 1 ? styleElements[0][1] : null
+  const smallCopy = styleText === null ? null : (SMALL_COPY.exec(styleText)?.[1] ?? null)
+  let smalls = 0
   for (const [address, where] of all) {
     if (/^data:/i.test(address)) {
       inner++
       if (address === ICON && where === 'index.html, href of <link>') icons++
-      else if (!/^data:image\/webp;base64,[A-Za-z0-9+/=]+$/.test(address) || !/style of <div>/.test(where)) miss(2, `An address that holds its own data, other than the cover's small picture and the head's empty icon: ${where}: ${address.slice(0, 60)}`)
+      else if (smallCopy !== null && address === smallCopy && where === 'index.html, a <style>, url()') smalls++
+      else miss(2, `An address that holds its own data, other than the cover's small picture in the style element and the head's empty icon: ${where}: ${address.slice(0, 60)}`)
       continue
     }
     if (/^[a-z][a-z0-9+.-]*:/i.test(address) || address.startsWith('//')) {
@@ -589,7 +606,7 @@ const listOf = (object) => Object.entries(object).map(([key, n]) => `${key}: ${n
       distinct.add(whole)
     }
   }
-  say(2, `${all.length} addresses stand in index.html, page.css and page.js. ${inside} are paths inside the folder and name ${distinct.size} of its files, all there. ${inner} hold their own data: the cover's small picture and the head's empty icon.`)
+  say(2, `${all.length} addresses stand in index.html, page.css and page.js. ${inside} are paths inside the folder and name ${distinct.size} of its files, all there. ${inner} hold their own data: the cover's small picture in the style element and the head's empty icon.`)
   // The icon. A page that names none lets the browser ask the root of its host for /favicon.ico by itself, and that
   // request leaves the folder. So the head names one that holds its own data and is empty: this line, letter for letter, once.
   const head = /<head\b[^>]*>([\s\S]*?)<\/head>/i.exec(html)?.[1] ?? ''
@@ -597,6 +614,33 @@ const listOf = (object) => Object.entries(object).map(([key, n]) => `${key}: ${n
   if (!head.includes(ICON_LINE)) miss(2, `The head lacks the icon line ${ICON_LINE}. Without it a browser asks the root of the host for /favicon.ico, and that request leaves the folder.`)
   if (iconLines.length !== 1 || iconLines[0] !== ICON_LINE || icons !== 1) miss(2, `The page names its icon ${iconLines.length} times and holds the empty address ${icons} times in a <link>. It is to stand once, as ${ICON_LINE}.`)
   say(2, `The head names the page's icon itself, once, as ${ICON_LINE}: an address that holds its own data and is empty. No request for an icon leaves the folder.`)
+  // The policy. One line of the head says what the page may load: its own files, the picture data written into it, the
+  // film from memory, and of the styles written into the page the one element whose text has the SHA-256 the line names.
+  // It stands right after the line of the character set, so nothing is fetched before it is read.
+  {
+    const said = html.split(/http-equiv/i).length - 1
+    const lineSeen = /<meta\b[^>]*\bhttp-equiv\b[^>]*>/i.exec(html)?.[0] ?? null
+    const styled = [...html.matchAll(/<[a-zA-Z][\w:-]*((?:\s+[^\s"'<>\/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*\/?>/g)].filter((tag) => /(?:^|\s)style\s*(?:=|\s|$)/i.test(tag[1].replace(/"[^"]*"|'[^']*'/g, '""'))).length
+    const styledAsText = html.split(/\sstyle\s*=/i).length - 1
+    if (styleOpened !== 1 || styleElements.length !== 1) miss(2, `The page holds ${styleOpened} style elements. It holds one, with the small copy of the cover.`)
+    else {
+      if (styleElements[0][0] !== `<style>${styleText}</style>`) miss(2, `The style element is not written as <style>, its text and </style> alone: ${styleElements[0][0].slice(0, 60)}`)
+      if (smallCopy === null) miss(2, `The style element holds something other than the one rule of the small copy: ${styleText.slice(0, 80)}`)
+      if (!head.includes(`${STYLES_LINE}\n${styleElements[0][0]}\n`)) miss(2, `The style element does not stand in the head, on the line after ${STYLES_LINE}.`)
+    }
+    if (smalls !== 1) miss(2, `The small copy of the cover stands ${smalls} times as the picture of the style element's rule. It stands there once.`)
+    if (styled || styledAsText) miss(2, `The markup holds ${Math.max(styled, styledAsText)} style attributes. A built page holds none: the policy would refuse each.`)
+    const sum = styleText === null ? null : createHash('sha256').update(styleText, 'utf8').digest('base64')
+    if (said !== 1 || lineSeen === null) miss(2, `The page says http-equiv ${said} times. It says it once, in the policy line.`)
+    else if (sum !== null) {
+      const sumSeen = /'sha256-([^']*)'/.exec(lineSeen)?.[1] ?? null
+      if (sumSeen !== null && sumSeen !== sum && lineSeen === POLICY_LINE(sumSeen)) miss(2, `The policy names the sum ${sumSeen}. The text of the style element has the SHA-256 ${sum}, so the browser would refuse it.`)
+      else if (lineSeen !== POLICY_LINE(sum)) miss(2, `The policy line is not the page's, letter for letter: ${lineSeen}`)
+      if (!html.includes(`<head>\n${CHARSET_LINE}\n${lineSeen}\n`)) miss(2, `The policy line does not stand right after ${CHARSET_LINE} at the top of the head. Whatever stands before it is fetched before the policy is read.`)
+    }
+    say(2, `The head holds the policy line once, right after ${CHARSET_LINE} and before anything is fetched: ${sum === null ? 'no sum' : POLICY_LINE(sum)}`)
+    say(2, `The page holds ${styleOpened} style element, on the line after the one that loads page.css. Its text is the one rule of the cover's small copy (${styleText === null ? 0 : Buffer.byteLength(styleText)} bytes), and its SHA-256 is the sum the policy names. The markup holds ${Math.max(styled, styledAsText)} style attributes.`)
+  }
   const links = [...html.matchAll(/<a\s[^>]*>/gi)].map((one) => one[0])
   if (args.page === 'b') {
     for (const [address, where] of outside) miss(2, `An address that leads outside: ${where}: ${address}`)

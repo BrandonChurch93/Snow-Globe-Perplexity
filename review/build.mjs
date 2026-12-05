@@ -179,8 +179,12 @@ for (const picture of list.pictures) {
 }
 
 // The cover once more, very small and inside the page itself: it stands in the player until the cover's picture has arrived.
+// It is the one rule of the one style element in the head. The page's policy lets that element pass by the SHA-256
+// of its text, which is computed here, and lets no other style written into the page pass.
 const cover = pictures.get(1)
 const first = await sharp(path.join(root, cover.source)).resize({ width: 48, height: 27, fit: 'cover' }).webp({ quality: 60, effort: 6 }).toBuffer()
+const smallCopy = `.player .poster{background-image:url(data:image/webp;base64,${first.toString('base64')})}`
+const sumOfSmallCopy = createHash('sha256').update(smallCopy, 'utf8').digest('base64')
 
 // The typeface and its license.
 for (const font of FONTS) fs.copyFileSync(path.join(root, 'public', 'fonts', font), path.join(args.out, 'fonts', font))
@@ -220,7 +224,7 @@ const plain = (more = '') => `<video class="plain" controls playsinline preload=
 
 const player = `  <div class="player" id="player" data-state="cover" data-film="${film.path}" data-film-bytes="${film.bytes}" data-small="${FILM_SMALL.path}" data-small-bytes="${FILM_SMALL.bytes}" data-cover="${esc(words.player.cover)}" data-loading="${esc(words.player.loading)}" data-failed="${esc(words.player.failed)}">
     <video id="film" playsinline preload="none" controlslist="nodownload" aria-hidden="true" tabindex="-1"></video>
-    <div class="poster" style="background-image:url(data:image/webp;base64,${first.toString('base64')})">${img(1, SIZES.cover, ' id="poster" fetchpriority="high" decoding="async"')}</div>
+    <div class="poster">${img(1, SIZES.cover, ' id="poster" fetchpriority="high" decoding="async"')}</div>
     <details class="ground" id="ground">
       <summary class="cover">
         ${mark}
@@ -323,6 +327,8 @@ const slots = {
   lineAboveHeadline: esc(words.lineAboveHeadline),
   headline: esc(words.headline),
   lede: esc(words.lede),
+  sumOfSmallCopy,
+  smallCopy,
   player,
   facts,
   what,
